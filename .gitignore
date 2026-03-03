@@ -1,0 +1,15 @@
+# sbt
+target/
+project/target/
+project/project/
+
+# Bloop
+.bloop/
+project/.bloop/
+
+# Metals
+.metals/
+project/metals.sbt
+
+# VS Code
+.vscode/
