@@ -13,3 +13,5 @@ project/metals.sbt
 
 # VS Code
 .vscode/
+# macOS
+.DS_Store

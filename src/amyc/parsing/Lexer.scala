@@ -97,21 +97,35 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
 
   // Primitive type names,
   def primitivTypeRegex(): Regex[Char] = 
-    ???
-    // TODO
-  val primitiveTypeRule = 
-    ???
-    // TODO
+    "Int(32)".r |
+    "String".r |
+    "Boolean".r |
+    "Unit".r
+
+  val primitiveTypeRule = Rule(regex = primitivTypeRegex(), tag = "primitiveType", isSeparator = false, transformation = PrimitiveTypeValueInjection.injection)
+    
   
   // Boolean literals,
-  // TODO
-  val booleanLiteralRule = ???
+  def booleanTypeRegex(): Regex[Char] = 
+    "true".r |
+    "false".r 
+
+  val booleanLiteralRule = Rule(regex = primitivTypeRegex(), tag = "booleanType", isSeparator = false, transformation = BooleanLiteralValueInjection.injection)
 
 
   // Operators,
-  // TODO
-  val operatorRule = ???
+  def operatorTypeRegex(): Regex[Char] = 
+    "+".r |
+    "-".r |
+    "*".r |
+    "/".r |
+    "%".r |
+    "<".r |
+    "<=".r |
+    "&&".r |
+    "||".r
 
+  val operatorRule = Rule(regex = operatorTypeRegex(), tag = "operatorType", isSeparator = false, transformation = OperatorValueInjection.injection)
   // Identifiers,
   // TODO
   val identifierRule = ???
