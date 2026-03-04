@@ -126,35 +126,68 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
     "||".r
 
   val operatorRule = Rule(regex = operatorTypeRegex(), tag = "operatorType", isSeparator = false, transformation = OperatorValueInjection.injection)
+  
   // Identifiers,
-  // TODO
-  val identifierRule = ???
+  def identifierTypeRegex() : Regex[Char] = {
+    azAZ ~ (azAZ | digits | '_'.r).*
+  }
+
+  val identifierRule = Rule(regex = identifierTypeRegex(), tag = "identifierType", isSeparator = false, transformation = IdentifierValueInjection.injection)
   
   // Integer literal,
-  // TODO
-  val integerLiteralRule = ???
+  def integerLiteralTypeRegex() : Regex[Char] = digits.+
+
+  val integerLiteralRule = Rule(regex = integerLiteralTypeRegex(), tag = "integerLiteralType", isSeparator = false, transformation = IntegerValueInjection.injection)
 
   // String literal,
-  // TODO
-  val stringLiteralRule = ???
+  def stringLiteralTypeRegex() : Regex[Char] = {
+    val stringChar = anyOf(allString.filterNot(c => c == '"' || c == '\n'))
+    '"'.r ~ stringChar.* ~ '"'.r
+  }
+  val stringLiteralRule = Rule(regex = stringLiteralTypeRegex(), tag ="stringLiteralType", isSeparator = false, transformation = StringLiteralValueInjection.injection)
   
   // Delimiters,
-  // TODO
-  val delimiterRule = ???
+  def delimiterRegex(): Regex[Char] = 
+    "(".r |
+    ")".r |
+    "{".r |
+    "}".r |
+    "[".r |
+    "]".r | 
+    ",".r |
+    ";".r |
+    ":=".r | 
+    ":".r | 
+    "=>".r | 
+    "=".r | 
+    ".".r
+
+  val delimiterRule = Rule(regex = delimiterRegex(), tag = "delimiterType", isSeparator = false, transformation = DelimiterValueInjection.injection)
 
   // Whitespaces,
-  // TODO
-  val whitespaceRule = ???
+  def whitespaceRegex(): Regex[Char] = whiteSpaces.+
+
+  val whitespaceRule = Rule(regex = whitespaceRegex(), tag = "whitespaceType", isSeparator = false, transformation = WhitespaceValueInjection.injection)
 
   // Single-line comments,
-  // TODO
-  val singleCommentRule = ???
+  def singleCommentRegex() : Regex[Char] = {
+    val notNewline = anyOf(allString.filterNot(_ == '\n'))
+    "//".r ~ notNewline.*
+  }
+
+  val singleCommentRule = Rule(regex = singleCommentRegex(), tag = "singleCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
  
   // Multi-line comments,
   // NOTE: Amy does not support nested multi-line comments (e.g. `/* foo /* bar */ */`).
   //       Make sure that unclosed multi-line comments result in an ErrorToken.
-  val multiCommentRule = ???
-  // TODO
+  def multiCommentRegex() : Regex[Char] = {
+    val notStar = anyOf(allString.filterNot(_ == '*'))
+    val notSlash = anyOf(allString.filterNot(_ == '/'))
+    "/*".r ~ (notStar | ('*'.r ~ notSlash)).* ~ "*/".r
+  }
+
+  val multiCommentRule = Rule(regex = multiCommentRegex(), tag = "multiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
+  
 
 
   val rules = stainless.collection.List(
