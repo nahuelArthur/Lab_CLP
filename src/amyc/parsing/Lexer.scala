@@ -193,8 +193,15 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
   val rules = stainless.collection.List(
       keywordRule,
       primitiveTypeRule,
-      ???
-      // TODO: Add all your rules here
+      booleanLiteralRule,
+      operatorRule,
+      identifierRule,
+      integerLiteralRule,
+      stringLiteralRule,
+      delimiterRule,
+      whitespaceRule,
+      singleCommentRule,
+      multiCommentRule
   )
   /**
     * Converts a Ziplex token to an Amy token, filtering out whitespace and comments.
