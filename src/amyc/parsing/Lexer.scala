@@ -231,9 +231,15 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
             token.value match
                 case IdentifierValue(name) => Some(Tokens.IdentifierToken(name.mkString("")).setPos(pos))
         case _ if token.rule == integerLiteralRule =>
-            // Make sure to ensure that the integer literal fits in a 32-bit signed integer.
-            // TODO
-            ???
+            token.value match 
+                case IntegerValue(text) => 
+                    val valueLong : Long = text.mkString("").toLong
+                    // Check if the integer value fit in a Int(32)
+                    if (valueLong < Int.MinValue || valueLong > Int.MaxValue) 
+                        then Some(Tokens.ErrorToken("Integer value cannot be represented with an Int32"))
+                    else 
+                        Some(Tokens.IntLitToken(valueLong.toInt).setPos(pos)) 
+                
         case _ if token.rule == stringLiteralRule =>
             token.value match
                 case StringLiteralValue(value) => 
