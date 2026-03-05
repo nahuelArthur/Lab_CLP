@@ -125,7 +125,8 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
     "<".r |
     "<=".r |
     "&&".r |
-    "||".r
+    "||".r |
+    "!".r
 
   val operatorRule = Rule(regex = operatorTypeRegex(), tag = "operatorType", isSeparator = false, transformation = OperatorValueInjection.injection)
   
@@ -185,9 +186,14 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
   def multiCommentRegex() : Regex[Char] = {
     val notStar = anyOf(allString.filterNot(_ == '*'))
     val notSlashOrStar = anyOf(allString.filterNot(c => c == '/' || c == '*'))
-    "/*".r ~ 
-    (notStar | ('*'.r ~ notSlashOrStar)).* ~ 
-    '*'.r.+ ~ "/".r
+    val closedComment = 
+        "/*".r ~ 
+        (notStar | ('*'.r ~ notSlashOrStar)).* ~ 
+        '*'.r.+ ~ "/".r
+
+    val openComment = "/*".r ~ anyOf(allString).*
+
+    closedComment | openComment
   }
 
   val multiCommentRule = Rule(regex = multiCommentRegex(), tag = "multiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
@@ -257,6 +263,14 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
 
         // Ignore whitespace and comments
         // TODO je crois que l'on ne doit pas return de comment token et de space token
+        case _ if token.rule == multiCommentRule =>
+            token.value match
+                case CommentValue(value) => 
+                    val comment = value.mkString("")
+                    if (comment.endsWith("*/")) then None
+                    else Some(Tokens.ErrorToken("Unclosed comments"))
+                
+            
         case _ =>
             None
     end match
