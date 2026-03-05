@@ -249,8 +249,10 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
         case _ if token.rule == delimiterRule =>
             token.value match
                 case DelimiterValue(value) => Some(Tokens.DelimiterToken(value.mkString("")).setPos(pos))
-        // TODO
+
+
         // Ignore whitespace and comments
+        // TODO je crois que l'on ne doit pas return de comment token et de space token
         case _ =>
             None
     end match
