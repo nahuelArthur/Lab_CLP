@@ -182,8 +182,10 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
   //       Make sure that unclosed multi-line comments result in an ErrorToken.
   def multiCommentRegex() : Regex[Char] = {
     val notStar = anyOf(allString.filterNot(_ == '*'))
-    val notSlash = anyOf(allString.filterNot(_ == '/'))
-    "/*".r ~ (notStar | ('*'.r ~ notSlash)).* ~ "*/".r
+    val notSlashOrStar = anyOf(allString.filterNot(c => c == '/' || c == '*'))
+    "/*".r ~ 
+    (notStar | ('*'.r ~ notSlashOrStar)).* ~ 
+    '*'.r.+ ~ "/".r
   }
 
   val multiCommentRule = Rule(regex = multiCommentRegex(), tag = "multiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
