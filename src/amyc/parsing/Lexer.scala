@@ -183,6 +183,7 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
   // Multi-line comments,
   // NOTE: Amy does not support nested multi-line comments (e.g. `/* foo /* bar */ */`).
   //       Make sure that unclosed multi-line comments result in an ErrorToken.
+  // TODO Ne marche aps 
   def multiCommentRegex() : Regex[Char] = {
     val notStar = anyOf(allString.filterNot(_ == '*'))
     val notSlashOrStar = anyOf(allString.filterNot(c => c == '/' || c == '*'))
@@ -243,12 +244,13 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
         case _ if token.rule == integerLiteralRule =>
             token.value match 
                 case IntegerValue(text) => 
-                    val valueLong : Long = text.mkString("").toLong
+                    val big : BigInt = BigInt(text.mkString(""))
+
                     // Check if the integer value fit in a Int(32)
-                    if (valueLong < Int.MinValue || valueLong > Int.MaxValue) 
+                    if (big < Int.MinValue || big > Int.MaxValue) 
                         then Some(Tokens.ErrorToken("Integer value cannot be represented with an Int32"))
                     else 
-                        Some(Tokens.IntLitToken(valueLong.toInt).setPos(pos)) 
+                        Some(Tokens.IntLitToken(big.toInt).setPos(pos)) 
                 
         case _ if token.rule == stringLiteralRule =>
             token.value match
@@ -262,7 +264,8 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
 
 
         // Ignore whitespace and comments
-        // TODO je crois que l'on ne doit pas return de comment token et de space token
+        // TODO
+        // Ne marche pas 
         case _ if token.rule == multiCommentRule =>
             token.value match
                 case CommentValue(value) => 
