@@ -183,21 +183,23 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
   // Multi-line comments,
   // NOTE: Amy does not support nested multi-line comments (e.g. `/* foo /* bar */ */`).
   //       Make sure that unclosed multi-line comments result in an ErrorToken.
-  // TODO Ne marche aps 
-  def multiCommentRegex() : Regex[Char] = {
-    val notStar = anyOf(allString.filterNot(_ == '*'))
-    val notSlashOrStar = anyOf(allString.filterNot(c => c == '/' || c == '*'))
-    val closedComment = 
-        "/*".r ~ 
-        (notStar | ('*'.r ~ notSlashOrStar)).* ~ 
-        '*'.r.+ ~ "/".r
 
-    val openComment = "/*".r ~ anyOf(allString).*
+  val notStar = anyOf(allString.filterNot(_ == '*'))
+  val notSlashOrStar = anyOf(allString.filterNot(c => c == '/' || c == '*'))
+  val stars = '*'.r ~ '*'.r.*   
+  val body = (notStar | (stars ~ notSlashOrStar)).*
 
-    closedComment | openComment
-  }
 
-  val multiCommentRule = Rule(regex = multiCommentRegex(), tag = "multiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
+  // Regex for closed comment 
+  def closeMultiCommentRegex() : Regex[Char] = { "/*".r ~ body ~ stars ~ "/".r }
+
+  val closedMultiCommentRule = Rule(regex = closeMultiCommentRegex(), tag = "closeMultiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
+
+
+  // Regex for open comment
+  def openMultiCommentRegex() : Regex[Char] = { "/*".r ~ (notStar | ('*'.r ~ notSlashOrStar)).* }
+
+  val openMultiCommentRule = Rule(regex = openMultiCommentRegex(), tag = "openMultiCommentType", isSeparator = false, transformation = CommentValueInjection.injection)
   
 
 
@@ -212,7 +214,8 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
       delimiterRule,
       whitespaceRule,
       singleCommentRule,
-      multiCommentRule
+      closedMultiCommentRule,
+      openMultiCommentRule
   )
   /**
     * Converts a Ziplex token to an Amy token, filtering out whitespace and comments.
@@ -264,14 +267,12 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
 
 
         // Ignore whitespace and comments
-        // TODO
-        // Ne marche pas 
-        case _ if token.rule == multiCommentRule =>
+
+        // Check if the multi-line comments are closed
+        case _ if token.rule == openMultiCommentRule => 
             token.value match
-                case CommentValue(value) => 
-                    val comment = value.mkString("")
-                    if (comment.endsWith("*/")) then None
-                    else Some(Tokens.ErrorToken("Unclosed comments"))
+                case CommentValue(_) =>
+                    Some(Tokens.ErrorToken("Unclosed comments").setPos(pos))
                 
             
         case _ =>
