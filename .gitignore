@@ -1,7 +1,7 @@
 # sbt
 target/
 project/target/
-project/project/
+project/project/target/
 
 # Bloop
 .bloop/
@@ -9,9 +9,17 @@ project/.bloop/
 
 # Metals
 .metals/
+.metals.sbt
 project/metals.sbt
+project/project/metals.sbt
+project/project/project/metals.sbt
 
-# VS Code
+# IDE
 .vscode/
+.idea/
+
 # macOS
 .DS_Store
+
+# Logs
+*.log
