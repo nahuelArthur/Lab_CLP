@@ -51,7 +51,35 @@ object Parser extends Pipeline[Iterator[Token], Program]
 
   // A definition within a module.
   lazy val definition: Syntax[ClassOrFunDef] = 
-   ???
+    functionDefinition | abstractClassDefinition | caseClassDefinition
+
+
+  // FunDef ::= def Id ( Params ) : Type :=  Expr end Id
+  lazy val functionDefinition: Syntax[ClassOrFunDef] = 
+    (kw("def") ~ identifier ~ "(" ~ parameters ~ ")" ~ ":" ~ typeTree ~ ":=" ~ expr ~ kw("end") ~ identifier).map {
+      case kw ~ funcName ~ _ ~ funcParameters ~ _ ~ _ ~ returnType ~ _ ~ funcBody ~ _ ~ identAfterEnd =>
+         if (funcName == identAfterEnd) then
+            FunDef(funcName, funcParameters, returnType, funcBody).setPos(kw)
+         else 
+            throw new AmycFatalError("Begin and end func names do not match: " + funcName + " and " + identAfterEnd)
+    }
+
+  // AbstractClassDef ::= abstract class Id
+  lazy val abstractClassDefinition: Syntax[ClassOrFunDef] = 
+    (kw("abstract") ~ kw("class") ~ identifier).map {
+      case kw ~ _ ~ id => 
+        AbstractClassDef(id).setPos(kw)
+    }
+
+
+  // CaseClassDef ::= case class Id ( Params ) extends Id
+  lazy val caseClassDefinition: Syntax[ClassOrFunDef] = 
+    (kw("case") ~ kw("class") ~ identifier ~ "(" ~ parameters ~ ")" ~ kw("extends") ~ identifier).map {
+      case kw ~ _ ~ id ~_ ~ parameters ~ _ ~ _ ~ parent => 
+        CaseClassDef(id, parameters.map(_.tt).toList, parent).setPos(kw)
+    }
+
+
   
 
   // A list of parameter definitions.
