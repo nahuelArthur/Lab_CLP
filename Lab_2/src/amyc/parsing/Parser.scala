@@ -79,15 +79,14 @@ object Parser extends Pipeline[Iterator[Token], Program]
         CaseClassDef(id, parameters.map(_.tt).toList, parent).setPos(kw)
     }
 
-
-  
-
   // A list of parameter definitions.
   lazy val parameters: Syntax[List[ParamDef]] = repsep(parameter, ",").map(_.toList)
 
   // A parameter definition, i.e., an identifier along with the expected type.
   lazy val parameter: Syntax[ParamDef] = 
-   ???
+   (identifier ~ ":" ~ typeTree).map {
+      case identifier ~ _ ~ typeTree => ParamDef(identifier, typeTree).setPos(typeTree)
+    }
 
   // A type expression.
   lazy val typeTree: Syntax[TypeTree] = primitiveType | identifierType
@@ -115,15 +114,55 @@ object Parser extends Pipeline[Iterator[Token], Program]
   }
 
   // A user-defined type (such as `List`).
+  // TODO : ajouter setPos mais jsp vrmt comment
   lazy val identifierType: Syntax[TypeTree] = 
-    ???
+    // `[ Id . ]? Id`
+    (opt(identifier ~ ".") ~ identifier).map {
+      // module name can be something like Std.String
+        case Some(moduleName ~ _) ~ className =>
+          val qualifiedName = QualifiedName(Some(moduleName), className)
+          TypeTree(ClassType(qualifiedName))
+
+        // Only the class name like List 
+        case None ~ className =>
+          val qualifiedName = QualifiedName(None, className)
+          TypeTree(ClassType(qualifiedName))
+    }
 
   // An expression.
   // HINT: You can use `operators` to take care of associativity and precedence
   lazy val expr: Syntax[Expr] = recursive { 
-    ???
-  }
+      val binOps = operators(simpleExpr)(
+      // from the highest to lowest precedence (e.g. % binds tighter than +)
+      op("*") | op("/") | op("%") `is` LeftAssociative,
+      op("+") | op("-") | op("++") `is` LeftAssociative,
+      op("<") | op("<=") `is` LeftAssociative,
+      op("==") `is` LeftAssociative,
+      op("&&") `is` LeftAssociative,
+      op("||") `is` LeftAssociative
+    ) {
+      case (lhs, OperatorToken("*"),  rhs) => Times(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("/"),  rhs) => Div(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("%"),  rhs) => Mod(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("+"),  rhs) => Plus(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("-"),  rhs) => Minus(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("++"), rhs) => Concat(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("<"),  rhs) => LessThan(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("<="), rhs) => LessEquals(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("=="), rhs) => Equals(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("&&"), rhs) => And(lhs, rhs).setPos(lhs)
+      case (lhs, OperatorToken("||"), rhs) => Or(lhs, rhs).setPos(lhs)
+      case _ => throw new AmycFatalError("Unknown binary operator")
+    }
 
+      // handle the ";" case 
+      (binOps ~ opt(op(";") ~ expr)).map {
+        // the case where there is only one expression (e.g. "1 + 2")
+        case e ~ None          => e
+        // the case where there are two expressions separated by a ";" (e.g. "1 + 2 ; 3 * 4")
+        case e1 ~ Some(_ ~ e2) => Sequence(e1, e2).setPos(e1)
+      }
+  }
 
   // A literal expression.
   lazy val literal: Syntax[Literal[?]] = 
