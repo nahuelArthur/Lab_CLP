@@ -165,28 +165,43 @@ object Parser extends Pipeline[Iterator[Token], Program]
   }
 
   // A literal expression.
-  lazy val literal: Syntax[Literal[?]] = 
-    ???
+  lazy val literal: Syntax[Literal[?]] =
+    accept(LiteralKind) {
+      case IntLitToken(value)    => IntLiteral(value)
+      case BoolLitToken(value)   => BooleanLiteral(value)
+      case StringLitToken(value) => StringLiteral(value)
+    } 
 
   // A pattern as part of a mach case.
   lazy val pattern: Syntax[Pattern] = recursive { 
-    ???
+    literalPattern | wildPattern | 
+    (identifier ~ opt("(" ~ repsep(pattern, ",") ~ ")")).map {
+      case name ~ Some(_ ~ args ~ _) => CaseClassPattern(QualifiedName(None, name), args.toList)
+      case name ~ None               => IdPattern(name)
+    } | identifier.map(IdPattern.apply)
   }
 
 
   lazy val literalPattern: Syntax[Pattern] = 
-    ???
+    literal.map(LiteralPattern(_))
 
   lazy val wildPattern: Syntax[Pattern] = 
-    ???
-
-
+    accept(IdentifierKind) {
+      case IdentifierToken("_") => WildcardPattern()
+    }
 
   // HINT: It is useful to have a restricted set of expressions that don't include any more operators on the outer level.
   lazy val simpleExpr: Syntax[Expr] = 
-    literal.up[Expr] | variableOrCall | ???
+    literal.up[Expr] | variableOrCall | 
+    (delimiter("(") ~ expr ~ delimiter(")")).map {
+      case _ ~ e ~ _ => e
+    }
 
-  lazy val variableOrCall: Syntax[Expr] = ???
+  lazy val variableOrCall: Syntax[Expr] =
+    (identifier ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
+      case name ~ Some(_ ~ args ~ _) => Call(QualifiedName(None, name), args.toList)
+      case name ~ None               => Variable(name)
+    }
 
 
   // TODO: Other definitions.
