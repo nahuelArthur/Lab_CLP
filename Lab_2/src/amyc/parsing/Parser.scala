@@ -117,52 +117,87 @@ object Parser extends Pipeline[Iterator[Token], Program]
   // TODO : ajouter setPos mais jsp vrmt comment
   lazy val identifierType: Syntax[TypeTree] = 
     // `[ Id . ]? Id`
-    (opt(identifier ~ ".") ~ identifier).map {
+    (identifier ~ opt("." ~ identifier)).map {
       // module name can be something like Std.String
-        case Some(moduleName ~ _) ~ className =>
-          val qualifiedName = QualifiedName(Some(moduleName), className)
-          TypeTree(ClassType(qualifiedName))
+        case moduleName ~ Some(_ ~ className) =>
+          TypeTree(ClassType(QualifiedName(Some(moduleName), className)))
 
         // Only the class name like List 
-        case None ~ className =>
-          val qualifiedName = QualifiedName(None, className)
-          TypeTree(ClassType(qualifiedName))
+        case name ~ None =>
+          TypeTree(ClassType(QualifiedName(None, name)))
     }
 
   // An expression.
   // HINT: You can use `operators` to take care of associativity and precedence
-  lazy val expr: Syntax[Expr] = recursive { 
-      val binOps = operators(simpleExpr)(
-      // from the highest to lowest precedence (e.g. % binds tighter than +)
-      op("*") | op("/") | op("%") `is` LeftAssociative,
-      op("+") | op("-") | op("++") `is` LeftAssociative,
-      op("<") | op("<=") `is` LeftAssociative,
-      op("==") `is` LeftAssociative,
-      op("&&") `is` LeftAssociative,
-      op("||") `is` LeftAssociative
-    ) {
-      case (lhs, OperatorToken("*"),  rhs) => Times(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("/"),  rhs) => Div(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("%"),  rhs) => Mod(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("+"),  rhs) => Plus(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("-"),  rhs) => Minus(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("++"), rhs) => Concat(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("<"),  rhs) => LessThan(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("<="), rhs) => LessEquals(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("=="), rhs) => Equals(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("&&"), rhs) => And(lhs, rhs).setPos(lhs)
-      case (lhs, OperatorToken("||"), rhs) => Or(lhs, rhs).setPos(lhs)
-      case _ => throw new AmycFatalError("Unknown binary operator")
+  lazy val expr: Syntax[Expr] = recursive {
+    letExpr | nonLetExpr
+  }
+
+  // val n : T1 = e1 ; e2 : T2
+  lazy val letExpr: Syntax[Expr] =
+    (kw("val") ~ identifier ~ ":" ~ typeTree ~ "=" ~ matchableExpr ~ ";" ~ expr).map {
+      case kw ~ id ~ _ ~ tp ~ _ ~ value ~ _ ~ body =>
+        Let(ParamDef(id, tp).setPos(kw), value, body).setPos(kw)
     }
 
-      // handle the ";" case 
-      (binOps ~ opt(op(";") ~ expr)).map {
-        // the case where there is only one expression (e.g. "1 + 2")
-        case e ~ None          => e
-        // the case where there are two expressions separated by a ";" (e.g. "1 + 2 ; 3 * 4")
-        case e1 ~ Some(_ ~ e2) => Sequence(e1, e2).setPos(e1)
-      }
+  // not a let/val binding
+  lazy val nonLetExpr: Syntax[Expr] =
+    (matchableExpr ~ opt(";" ~ expr)).map {
+      case e ~ None => e
+      case e ~ Some(_ ~ e2) => Sequence(e, e2).setPos(e)
+    }
+
+
+  // expr match { case p1 => e1  case p2 => e2 }
+  // or expr match { ... } match { ... } match { ... }
+  lazy val matchableExpr: Syntax[Expr] =
+    // parse zero or more match {...} blocks and at least one case block for each of them 
+    (matchScrutinee ~ many(kw("match") ~ "{" ~ many1(matchCase) ~ "}")).map {
+      case base ~ matchCases =>
+        // how it basically works : 
+          // For:  a match { c1 } match { c2 }
+          // Step 0: acc = a
+          // Step 1: acc = Match(a,  [c1])
+          // Step 2: acc = Match(Match(a, [c1]), [c2])
+        matchCases.foldLeft(base) {
+          case (scrut, _ ~ _ ~ cases ~ _) => Match(scrut, cases.toList).setPos(scrut)
+        }
+    }
+
+  // defines what can appear before a match -> either and if then else or a binary expr
+  // respects the LL1 order -> if then else before binary expr
+  lazy val matchScrutinee: Syntax[Expr] = iteExpr | binOps
+
+  // if ( cond ) then thenn else elze end if
+  lazy val iteExpr: Syntax[Expr] =
+    (kw("if") ~ "(" ~ expr ~ ")" ~ kw("then") ~ expr ~ kw("else") ~ expr ~ kw("end") ~ kw("if")).map {
+      case kw ~ _ ~ cond ~ _ ~ _ ~ thenn ~ _ ~ elze ~ _ ~ _ =>
+        Ite(cond, thenn, elze).setPos(kw)
+    }
+
+  lazy val binOps = operators(simpleExpr)(
+    // from the highest to lowest precedence (e.g. % binds tighter than +)
+    op("*") | op("/") | op("%") `is` LeftAssociative,
+    op("+") | op("-") | op("++") `is` LeftAssociative,
+    op("<") | op("<=") `is` LeftAssociative,
+    op("==") `is` LeftAssociative,
+    op("&&") `is` LeftAssociative,
+    op("||") `is` LeftAssociative
+  ) {
+    case (lhs, OperatorToken("*"),  rhs) => Times(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("/"),  rhs) => Div(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("%"),  rhs) => Mod(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("+"),  rhs) => Plus(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("-"),  rhs) => Minus(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("++"), rhs) => Concat(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("<"),  rhs) => LessThan(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("<="), rhs) => LessEquals(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("=="), rhs) => Equals(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("&&"), rhs) => And(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("||"), rhs) => Or(lhs, rhs).setPos(lhs)
+    case _ => throw new AmycFatalError("Unknown binary operator")
   }
+
 
   // A literal expression.
   lazy val literal: Syntax[Literal[?]] =
@@ -172,22 +207,43 @@ object Parser extends Pipeline[Iterator[Token], Program]
       case StringLitToken(value) => StringLiteral(value)
     } 
 
-  // A pattern as part of a mach case.
-  lazy val pattern: Syntax[Pattern] = recursive { 
-    literalPattern | wildPattern | 
-    (identifier ~ opt("(" ~ repsep(pattern, ",") ~ ")")).map {
-      case name ~ Some(_ ~ args ~ _) => CaseClassPattern(QualifiedName(None, name), args.toList)
-      case name ~ None               => IdPattern(name)
-    } | identifier.map(IdPattern.apply)
+  lazy val matchCase: Syntax[MatchCase] =
+    (kw("case") ~ pattern ~ "=>" ~ expr).map {
+      case kw ~ pat ~ _ ~ body => MatchCase(pat, body).setPos(kw)
+    }
+
+  // A pattern as part of a match case.
+  lazy val pattern: Syntax[Pattern] = recursive {
+    literalPattern | unitPattern | wildcardPattern | identOrConstructorPattern
   }
 
+  // A literal pattern (int, bool, or string literal)
+  lazy val literalPattern: Syntax[Pattern] =
+    literal.map(lit => LiteralPattern(lit))
 
-  lazy val literalPattern: Syntax[Pattern] = 
-    literal.map(LiteralPattern(_))
+  // () as a unit literal pattern
+  lazy val unitPattern: Syntax[Pattern] =
+    ("(" ~ ")").map { case _ ~ _ => LiteralPattern(UnitLiteral()) }
 
-  lazy val wildPattern: Syntax[Pattern] = 
-    accept(IdentifierKind) {
-      case IdentifierToken("_") => WildcardPattern()
+  // _ keyword 
+  lazy val wildcardPattern: Syntax[Pattern] =
+    kw("_").map(_ => WildcardPattern())
+
+  // handles any pattern starting with an identifier e.g. x, List, List.Cons ...
+  lazy val identOrConstructorPattern: Syntax[Pattern] =
+    (identifier ~ opt("." ~ identifier) ~ opt("(" ~ repsep(pattern, ",") ~ ")")).map {
+      // e.g. List.Cons(...)
+      case name ~ Some(_ ~ qualName) ~ Some(_ ~ args ~ _) =>
+        CaseClassPattern(QualifiedName(Some(name), qualName), args.toList)
+      // e.g. List.Cons -> returns an error bcs it lacks parenthesis and args
+      case _ ~ Some(_) ~ None =>
+        throw new AmycFatalError("Expected argument list after qualified constructor name")
+      // module not specified -> e.g. Cons(...)
+      case name ~ None ~ Some(_ ~ args ~ _) =>
+        CaseClassPattern(QualifiedName(None, name), args.toList)
+      // just an identifier e.g. x
+      case name ~ None ~ None =>
+        IdPattern(name)
     }
 
   // HINT: It is useful to have a restricted set of expressions that don't include any more operators on the outer level.
