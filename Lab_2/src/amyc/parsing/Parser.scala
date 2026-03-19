@@ -9,6 +9,7 @@ import Tokens._
 import TokenKinds._
 
 import scallion._
+import java.util.function.UnaryOperator
 
 // The parser for Amy
 object Parser extends Pipeline[Iterator[Token], Program]
@@ -54,6 +55,7 @@ object Parser extends Pipeline[Iterator[Token], Program]
     functionDefinition | abstractClassDefinition | caseClassDefinition
 
 
+  // GOOD
   // FunDef ::= def Id ( Params ) : Type :=  Expr end Id
   lazy val functionDefinition: Syntax[ClassOrFunDef] = 
     (kw("def") ~ identifier ~ "(" ~ parameters ~ ")" ~ ":" ~ typeTree ~ ":=" ~ expr ~ kw("end") ~ identifier).map {
@@ -63,6 +65,8 @@ object Parser extends Pipeline[Iterator[Token], Program]
          else 
             throw new AmycFatalError("Begin and end func names do not match: " + funcName + " and " + identAfterEnd)
     }
+
+
 
   // AbstractClassDef ::= abstract class Id
   lazy val abstractClassDefinition: Syntax[ClassOrFunDef] = 
@@ -132,6 +136,16 @@ object Parser extends Pipeline[Iterator[Token], Program]
   lazy val expr: Syntax[Expr] = recursive {
     letExpr | nonLetExpr
   }
+
+  lazy val errorExpr: Syntax[Expr] =
+    (kw("error") ~ "(" ~ expr ~ ")").map {
+      case kw ~ _ ~ msg ~ _ => Error(msg).setPos(kw)
+    }
+
+  lazy val negExpr: Syntax[Expr] =
+    (op("-") ~ expr).map {
+      case neg ~ expr => Neg(expr).setPos(neg) 
+    }
 
   // val n : T1 = e1 ; e2 : T2
   lazy val letExpr: Syntax[Expr] =
@@ -248,10 +262,13 @@ object Parser extends Pipeline[Iterator[Token], Program]
 
   // HINT: It is useful to have a restricted set of expressions that don't include any more operators on the outer level.
   lazy val simpleExpr: Syntax[Expr] = 
-    literal.up[Expr] | variableOrCall | 
+    literal.up[Expr] | variableOrCall | errorExpr | negExpr |
     (delimiter("(") ~ expr ~ delimiter(")")).map {
       case _ ~ e ~ _ => e
     }
+
+
+
 
   lazy val variableOrCall: Syntax[Expr] =
     (identifier ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
