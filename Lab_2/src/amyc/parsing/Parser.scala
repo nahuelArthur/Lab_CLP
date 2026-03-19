@@ -292,13 +292,7 @@ object Parser extends Pipeline[Iterator[Token], Program]
               case None =>
                 Variable(first)
     }
-
-  // lazy val variableOrCall: Syntax[Expr] =
-  //   (identifier ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
-  //     case name ~ Some(_ ~ args ~ _) => Call(QualifiedName(None, name), args.toList)
-  //     case name ~ None               => Variable(name)
-  //   }
-
+    
   // Ensures the grammar is in LL(1)
   lazy val checkLL1: Boolean = {
     if (program.isLL1) {
