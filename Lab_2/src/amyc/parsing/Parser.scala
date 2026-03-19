@@ -66,15 +66,12 @@ object Parser extends Pipeline[Iterator[Token], Program]
             throw new AmycFatalError("Begin and end func names do not match: " + funcName + " and " + identAfterEnd)
     }
 
-
-
   // AbstractClassDef ::= abstract class Id
   lazy val abstractClassDefinition: Syntax[ClassOrFunDef] = 
     (kw("abstract") ~ kw("class") ~ identifier).map {
       case kw ~ _ ~ id => 
         AbstractClassDef(id).setPos(kw)
     }
-
 
   // CaseClassDef ::= case class Id ( Params ) extends Id
   lazy val caseClassDefinition: Syntax[ClassOrFunDef] = 
@@ -132,7 +129,6 @@ object Parser extends Pipeline[Iterator[Token], Program]
     }
 
   // An expression.
-  // HINT: You can use `operators` to take care of associativity and precedence
   lazy val expr: Syntax[Expr] = recursive {
     letExpr | nonLetExpr
   }
@@ -259,31 +255,49 @@ object Parser extends Pipeline[Iterator[Token], Program]
       case name ~ None ~ None =>
         IdPattern(name)
     }
+  
+  lazy val parenThing: Syntax[Expr] =
+  (delimiter("(") ~ (
+     delimiter(")").map(_ => UnitLiteral()) |
+     (expr ~ delimiter(")")).map { case e ~ _ => e }
+  )).map { case lpar ~ e => e.setPos(lpar) }
 
-  // HINT: It is useful to have a restricted set of expressions that don't include any more operators on the outer level.
-  lazy val simpleExpr: Syntax[Expr] = recursive{
-    literal.up[Expr] | variableOrCall | errorExpr | 
-    (op("-") ~ simpleExpr).map{
-      case tk ~ e => Neg(e).setPos(tk)
-    } |
-    (delimiter("(") ~ expr ~ delimiter(")")).map {
-      case _ ~ e ~ _ => e
-    }
+  lazy val atomExpr: Syntax[Expr] =
+    literal.up[Expr] |
+    variableOrCall |
+    errorExpr |
+    parenThing
+
+  lazy val simpleExpr: Syntax[Expr] = recursive {
+    (op("-") ~ atomExpr).map { case tk ~ e => Neg(e).setPos(tk) } |
+    (op("!") ~ atomExpr).map { case tk ~ e => Not(e).setPos(tk) } |
+    atomExpr
   }
 
-
-
-
   lazy val variableOrCall: Syntax[Expr] =
-    (identifier ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
-      case name ~ Some(_ ~ args ~ _) => Call(QualifiedName(None, name), args.toList)
-      case name ~ None               => Variable(name)
+    // LL(1) version: factor the Identifier prefix, then decide based on next token.
+    // Supports: x, f(...), M.f(...). Rejects: x.y (without an argument list).
+    (identifier ~ opt("." ~ identifier) ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
+      case first ~ maybeDotName ~ maybeArgs =>
+        val qname = maybeDotName match
+          case Some(_ ~ name) => QualifiedName(Some(first), name)
+          case None           => QualifiedName(None, first)
+
+        maybeArgs match
+          case Some(_ ~ args ~ _) => Call(qname, args.toList)
+          case None =>
+            qname.module match
+              case Some(mod) =>
+                throw new AmycFatalError(s"Qualified name '${mod}.${qname.name}' must be called with an argument list")
+              case None =>
+                Variable(first)
     }
 
-
-  // TODO: Other definitions.
-  //       Feel free to decompose the rules in whatever way convenient.
-
+  // lazy val variableOrCall: Syntax[Expr] =
+  //   (identifier ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
+  //     case name ~ Some(_ ~ args ~ _) => Call(QualifiedName(None, name), args.toList)
+  //     case name ~ None               => Variable(name)
+  //   }
 
   // Ensures the grammar is in LL(1)
   lazy val checkLL1: Boolean = {
