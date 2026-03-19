@@ -261,11 +261,15 @@ object Parser extends Pipeline[Iterator[Token], Program]
     }
 
   // HINT: It is useful to have a restricted set of expressions that don't include any more operators on the outer level.
-  lazy val simpleExpr: Syntax[Expr] = 
-    literal.up[Expr] | variableOrCall | errorExpr | negExpr |
+  lazy val simpleExpr: Syntax[Expr] = recursive{
+    literal.up[Expr] | variableOrCall | errorExpr | 
+    (op("-") ~ simpleExpr).map{
+      case tk ~ e => Neg(e).setPos(tk)
+    } |
     (delimiter("(") ~ expr ~ delimiter(")")).map {
       case _ ~ e ~ _ => e
     }
+  }
 
 
 
