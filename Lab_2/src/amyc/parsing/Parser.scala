@@ -133,16 +133,7 @@ object Parser extends Pipeline[Iterator[Token], Program]
     letExpr | nonLetExpr
   }
 
-  lazy val errorExpr: Syntax[Expr] =
-    (kw("error") ~ "(" ~ expr ~ ")").map {
-      case kw ~ _ ~ msg ~ _ => Error(msg).setPos(kw)
-    }
-
-  lazy val negExpr: Syntax[Expr] =
-    (op("-") ~ expr).map {
-      case neg ~ expr => Neg(expr).setPos(neg) 
-    }
-
+  
   // val n : T1 = e1 ; e2 : T2
   lazy val letExpr: Syntax[Expr] =
     (kw("val") ~ identifier ~ ":" ~ typeTree ~ "=" ~ matchableExpr ~ ";" ~ expr).map {
@@ -261,6 +252,11 @@ object Parser extends Pipeline[Iterator[Token], Program]
      delimiter(")").map(_ => UnitLiteral()) |
      (expr ~ delimiter(")")).map { case e ~ _ => e }
   )).map { case lpar ~ e => e.setPos(lpar) }
+
+  lazy val errorExpr: Syntax[Expr] =
+    (kw("error") ~ "(" ~ expr ~ ")").map {
+      case kw ~ _ ~ msg ~ _ => Error(msg).setPos(kw)
+    }
 
   lazy val atomExpr: Syntax[Expr] =
     literal.up[Expr] |
