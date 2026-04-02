@@ -4,6 +4,7 @@ package analyzer
 import amyc.utils._
 import amyc.ast.SymbolicTreeModule._
 import amyc.ast.Identifier
+import amyc.parsing.Parser.matchCase
 
 // The type checker for Amy
 // Takes a symbolic program and rejects it if it does not follow the Amy typing rules.
@@ -39,9 +40,26 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
       e match {
         case IntLiteral(_) =>
           topLevelConstraint(IntType)
+
+        case BooleanLiteral(_) => 
+          topLevelConstraint(BooleanType)
+        
+        case UnitLiteral() => 
+          topLevelConstraint(UnitType)
+        
+        case StringLiteral(_) => 
+          topLevelConstraint(StringType)
+
         case Equals(lhs, rhs) =>
           // HINT: Take care to implement the specified Amy semantics
-          ???  // TODO
+          val st = TypeVariable.fresh()
+          val const1 = genConstraints(lhs, st)
+          val const2 = genConstraints(rhs, st)
+          
+          topLevelConstraint(BooleanType) ++ const1 ++ const2
+          
+          
+          
         case Match(scrut, cases) =>
           // Returns additional constraints from within the pattern with all bindings
           // from identifiers to types for names bound in the pattern.
