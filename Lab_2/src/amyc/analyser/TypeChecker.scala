@@ -59,6 +59,14 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           topLevelConstraint(BooleanType) ++ const1 ++ const2
           
           
+
+        case Plus(lhs, rhs) => 
+          val st = TypeVariable.fresh()
+          val const1 = genConstraints(lhs, st)
+          val const2 = genConstraints(rhs, st)
+          topLevelConstraint(IntType) ++ List(Constraint(st, IntType, lhs.position)) ++ const1 ++ const2
+
+          
           
         case Match(scrut, cases) =>
           // Returns additional constraints from within the pattern with all bindings
