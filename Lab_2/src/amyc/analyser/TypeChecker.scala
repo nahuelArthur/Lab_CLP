@@ -116,8 +116,22 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
 
           topLevelConstraint(IntType) ++ List(Constraint(st, IntType, e.position)) ++ constExpr
 
+        // faut map chaque argument avec un type et mettre changer tout l'environemnet imo
+        // aucune idée de comment faire surement avec des map de cons
         case Call(qname, args) => 
           ???
+
+        // vraiment pas sûr
+        case Let(df, value, body) => 
+          val stVariable = TypeVariable.fresh()
+          val valueConstraints = genConstraints(value, stVariable)
+          val newEnv = env + (df.name -> stVariable)
+          val bodyConstraints = genConstraints(body, expected)(newEnv)
+
+          valueConstraints ++ bodyConstraints
+
+
+          
         
         case Ite(cond, thenn, elze) =>
           val stCond = TypeVariable.fresh()
@@ -131,6 +145,17 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
             ++ List(Constraint(stCond, BooleanType, cond.position)) 
             ++ constBoolean ++ constThenn ++ constElze
 
+
+        case Sequence(e1, e2) => 
+          ???
+
+        case Error(msg) => 
+          val stError = TypeVariable.fresh()
+          val stMsg = TypeVariable.fresh()
+          val constMsg = genConstraints(msg, stMsg)
+
+
+          topLevelConstraint(stError) ++ List(Constraint(stMsg, StringType, msg.position)) ++ constMsg
 
 
 
