@@ -36,6 +36,16 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
       //  that we found (or generated) for the current expression `e`
       def topLevelConstraint(found: Type): List[Constraint] =
         List(Constraint(found, expected, e.position))
+
+
+      // Vraiment pas sûr de la manière de faire mais je pense que pas mal d'expr peuvent se résoudre de la même manière
+      // du coup smart d'avoir un helper
+      def helperSimpleExp(lhs: Expr, rhs: Expr, globalExprType: Type, leftRightType: Type): List[Constraint] =
+        val st = TypeVariable.fresh()
+        val constLeft = genConstraints(lhs, st)
+        val constRight = genConstraints(rhs, st)
+        
+        topLevelConstraint(globalExprType) ++ List(Constraint(st, leftRightType, lhs.position)) ++ constLeft ++ constRight
       
       e match {
         case IntLiteral(_) =>
@@ -50,6 +60,36 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         case StringLiteral(_) => 
           topLevelConstraint(StringType)
 
+          
+          
+
+        case Plus(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, IntType, IntType)
+
+        case Minus(lhs, rhs) =>
+          helperSimpleExp(lhs, rhs, IntType, IntType)
+
+        case Times(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, IntType, IntType)
+
+        case Div(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, IntType, IntType)
+
+        case Mod(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, IntType, IntType)
+
+        case And(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, BooleanType, BooleanType)
+
+        case Or(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, BooleanType, BooleanType)
+
+        case LessThan(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, BooleanType, IntType)
+        
+        case LessEquals(lhs, rhs) => 
+          helperSimpleExp(lhs, rhs, BooleanType, IntType)
+
         case Equals(lhs, rhs) =>
           // HINT: Take care to implement the specified Amy semantics
           val st = TypeVariable.fresh()
@@ -58,15 +98,42 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           
           topLevelConstraint(BooleanType) ++ const1 ++ const2
           
-          
+        case Concat(lhs, rhs) =>
+          helperSimpleExp(lhs, rhs, StringType, StringType)
 
-        case Plus(lhs, rhs) => 
+
+
+        case Not(e) => 
           val st = TypeVariable.fresh()
-          val const1 = genConstraints(lhs, st)
-          val const2 = genConstraints(rhs, st)
-          topLevelConstraint(IntType) ++ List(Constraint(st, IntType, lhs.position)) ++ const1 ++ const2
+          val constExpr = genConstraints(e, st)
 
-          
+          topLevelConstraint(BooleanType) ++ List(Constraint(st, BooleanType, e.position)) ++ constExpr
+
+
+        case Neg(e) =>
+          val st = TypeVariable.fresh()
+          val constExpr = genConstraints(e, st)
+
+          topLevelConstraint(IntType) ++ List(Constraint(st, IntType, e.position)) ++ constExpr
+
+        case Call(qname, args) => 
+          ???
+        
+        case Ite(cond, thenn, elze) =>
+          val stCond = TypeVariable.fresh()
+          val stResulst = TypeVariable.fresh()
+
+          val constBoolean = genConstraints(cond, stCond)
+          val constThenn = genConstraints(thenn, stResulst)
+          val constElze = genConstraints(elze, stResulst)
+
+          topLevelConstraint(stResulst) 
+            ++ List(Constraint(stCond, BooleanType, cond.position)) 
+            ++ constBoolean ++ constThenn ++ constElze
+
+
+
+
           
         case Match(scrut, cases) =>
           // Returns additional constraints from within the pattern with all bindings
