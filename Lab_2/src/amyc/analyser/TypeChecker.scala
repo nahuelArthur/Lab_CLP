@@ -59,9 +59,11 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         
         case StringLiteral(_) => 
           topLevelConstraint(StringType)
+          
 
-          
-          
+
+        case Variable(name) => 
+          topLevelConstraint(env.apply(name))
 
         case Plus(lhs, rhs) => 
           helperSimpleExp(lhs, rhs, IntType, IntType)
@@ -153,7 +155,7 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           val const1 = genConstraints(e1 , stExpr1)
           val const2 = genConstraints(e2, stExpr2)
 
-          topLevelConstraint(stExpr2) ++ const1 ++ const2
+          Constraint(stExpr2, expected, e2.position) :: const1 ++ const2
 
         case Error(msg) => 
           val stError = TypeVariable.fresh()
@@ -206,10 +208,11 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
             val newEnv = env ++ moreEnv
 
             val bodyConstraints =
-              genConstraints(cse.expr, scrutExpected)(using newEnv)
+              genConstraints(cse.expr, expected)(using newEnv)
 
             patConstraints ++ bodyConstraints
           }
+
 
           val st = TypeVariable.fresh()
           genConstraints(scrut, st) ++
