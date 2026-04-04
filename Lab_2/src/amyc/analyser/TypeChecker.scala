@@ -126,6 +126,7 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           val stVariable = TypeVariable.fresh()
           val valueConstraints = genConstraints(value, stVariable)
           val newEnv = env + (df.name -> stVariable)
+
           val bodyConstraints = genConstraints(body, expected)(newEnv)
 
           valueConstraints ++ bodyConstraints
@@ -147,7 +148,12 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
 
 
         case Sequence(e1, e2) => 
-          ???
+          val stExpr1 = TypeVariable.fresh()
+          val stExpr2 = TypeVariable.fresh()
+          val const1 = genConstraints(e1 , stExpr1)
+          val const2 = genConstraints(e2, stExpr2)
+
+          topLevelConstraint(stExpr2) ++ const1 ++ const2
 
         case Error(msg) => 
           val stError = TypeVariable.fresh()
@@ -165,19 +171,50 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           // from identifiers to types for names bound in the pattern.
           // (This is analogous to `transformPattern` in NameAnalyzer.)
           def patternBindings(pat: Pattern, expected: Type): (List[Constraint], Map[Identifier, Type]) = {
-            ???  // TODO
+            pat match
+              case WildcardPattern() =>
+                (Nil, Map.empty)
+
+              case IdPattern(name) => 
+                val t = TypeVariable.fresh()
+                (List(Constraint(expected, t, pat.position)), Map(name -> t))
+
+              case LiteralPattern(lit) =>
+                var litType : Type = UnitType
+                lit match
+                  case IntLiteral(value) => 
+                    litType = IntType
+                  case BooleanLiteral(value) => 
+                    litType = BooleanType
+                  case StringLiteral(value) =>
+                    litType = StringType
+                  case UnitLiteral() =>
+                    litType = UnitType
+                 
+                (List(Constraint(expected, litType, pat.position)), Map.empty)
+
+              case CaseClassPattern(constr, args) =>
+                ???
+
+              
+              // TODO
           }
 
           def handleCase(cse: MatchCase, scrutExpected: Type): List[Constraint] = {
             val (patConstraints, moreEnv) = patternBindings(cse.pat, scrutExpected)
-            ???  // TODO
+
+            val newEnv = env ++ moreEnv
+
+            val bodyConstraints =
+              genConstraints(cse.expr, scrutExpected)(using newEnv)
+
+            patConstraints ++ bodyConstraints
           }
 
           val st = TypeVariable.fresh()
           genConstraints(scrut, st) ++
           cases.flatMap(cse => handleCase(cse, st))
         
-          ???  // TODO: Implement the remaining cases
       }
     }
 
@@ -206,7 +243,24 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         case Constraint(found, expected, pos) :: more =>
           // HINT: You can use the `subst_*` helper above to replace a type variable
           //       by another type in your current set of constraints.
-          ???  // TODO
+          if (found == expected) {
+        solveConstraints(more)
+        } else (found, expected) match {
+
+          // cas 1 : variable à gauche
+          case (TypeVariable(id), tpe) =>
+            val newConstraints = subst_*(more, id, tpe)
+            solveConstraints(newConstraints)
+
+          // cas 2 : variable à droite
+          case (tpe, TypeVariable(id)) =>
+            val newConstraints = subst_*(more, id, tpe)
+            solveConstraints(newConstraints)
+
+          // cas 3 : incompatibles
+          case _ =>
+            ctx.reporter.error(s"Cannot unify $found with $expected", pos)
+        }
       }
     }
 
