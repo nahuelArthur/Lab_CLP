@@ -121,7 +121,18 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         // faut map chaque argument avec un type et mettre changer tout l'environemnet imo
         // aucune idée de comment faire surement avec des map de cons
         case Call(qname, args) => 
-          ???
+          // can be either a function or a constructor call
+          val (argTypes, retType) = table.getFunction(qname) match                                          
+          case Some(funcSig) => (funcSig.argTypes, funcSig.retType)                                          
+          case None => table.getConstructor(qname) match                                                  
+            case Some(constrSig) => (constrSig.argTypes, constrSig.retType)                               
+            case None => fatal(s"Unknown function or constructor: $qname", e.position)
+                                                                                                          
+          var argConstraints: List[Constraint] = Nil                                                        
+          for i <- args.indices do
+            argConstraints = argConstraints ++ genConstraints(args(i), argTypes(i))                         
+                        
+          topLevelConstraint(retType) ++ argConstraints
 
         // vraiment pas sûr
         case Let(df, value, body) => 
@@ -196,10 +207,20 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
                 (List(Constraint(expected, litType, pat.position)), Map.empty)
 
               case CaseClassPattern(constr, args) =>
-                ???
+                val sig = table.getConstructor(constr).getOrElse{                                                 
+                  fatal(s"Unknown constructor: $constr", pat.position)                                            
+                }   
 
-              
-              // TODO
+                // will contain all constraints with the initial one that the scrutinee must have the constructor's parent type
+                var allConstraints: List[Constraint] = List(Constraint(expected, sig.retType, pat.position))
+                var allBindings: Map[Identifier, Type] = Map.empty                                                
+                                                                                                      
+                for i <- args.indices do
+                  val (patCons, patBindings) = patternBindings(args(i), sig.argTypes(i))                          
+                  allConstraints = allConstraints ++ patCons                                                      
+                  allBindings = allBindings ++ patBindings
+                                                                                                                  
+                (allConstraints, allBindings)              
           }
 
           def handleCase(cse: MatchCase, scrutExpected: Type): List[Constraint] = {
