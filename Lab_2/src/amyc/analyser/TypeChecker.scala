@@ -142,7 +142,7 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
 
           val bodyConstraints = genConstraints(body, expected)(newEnv)
 
-          valueConstraints ++ bodyConstraints
+          List(Constraint(stVariable, df.tt.tpe, df.position)) ++ valueConstraints ++ bodyConstraints
 
 
           
