@@ -60,8 +60,6 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         case StringLiteral(_) => 
           topLevelConstraint(StringType)
           
-
-
         case Variable(name) => 
           topLevelConstraint(env.apply(name))
 
@@ -93,7 +91,6 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           helperSimpleExp(lhs, rhs, BooleanType, IntType)
 
         case Equals(lhs, rhs) =>
-          // HINT: Take care to implement the specified Amy semantics
           val st = TypeVariable.fresh()
           val const1 = genConstraints(lhs, st)
           val const2 = genConstraints(rhs, st)
@@ -103,13 +100,13 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         case Concat(lhs, rhs) =>
           helperSimpleExp(lhs, rhs, StringType, StringType)
 
-
-
         case Not(e) => 
           val st = TypeVariable.fresh()
           val constExpr = genConstraints(e, st)
 
-          topLevelConstraint(BooleanType) ++ List(Constraint(st, BooleanType, e.position)) ++ constExpr
+          topLevelConstraint(BooleanType) 
+            ++ List(Constraint(st, BooleanType, e.position)) 
+            ++ constExpr
 
 
         case Neg(e) =>
@@ -118,15 +115,18 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
 
           topLevelConstraint(IntType) ++ List(Constraint(st, IntType, e.position)) ++ constExpr
 
-        // faut map chaque argument avec un type et mettre changer tout l'environemnet imo
-        // aucune idée de comment faire surement avec des map de cons
+        
         case Call(qname, args) => 
           // can be either a function or a constructor call
-          val (argTypes, retType) = table.getFunction(qname) match                                          
-          case Some(funcSig) => (funcSig.argTypes, funcSig.retType)                                          
-          case None => table.getConstructor(qname) match                                                  
-            case Some(constrSig) => (constrSig.argTypes, constrSig.retType)                               
-            case None => fatal(s"Unknown function or constructor: $qname", e.position)
+          val (argTypes, retType) = table.getFunction(qname) match
+            // case known function                                          
+            case Some(funcSig) => (funcSig.argTypes, funcSig.retType)
+            // case unknown function (probably constructor)                                 
+            case None => table.getConstructor(qname) match
+              // case constructor                                                  
+              case Some(constrSig) => (constrSig.argTypes, constrSig.retType)    
+              // case unknown call                           
+              case None => fatal(s"Unknown function or constructor: $qname", e.position)
                                                                                                           
           var argConstraints: List[Constraint] = Nil                                                        
           for i <- args.indices do
@@ -134,16 +134,17 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
                         
           topLevelConstraint(retType) ++ argConstraints
 
-        // vraiment pas sûr
+
         case Let(df, value, body) => 
           val stVariable = TypeVariable.fresh()
           val valueConstraints = genConstraints(value, stVariable)
           val newEnv = env + (df.name -> stVariable)
 
-          val bodyConstraints = genConstraints(body, expected)(newEnv)
+          val bodyConstraints = genConstraints(body, expected)(using newEnv)
 
-          List(Constraint(stVariable, df.tt.tpe, df.position)) ++ valueConstraints ++ bodyConstraints
-
+          List(Constraint(stVariable, df.tt.tpe, df.position)) 
+            ++ valueConstraints 
+            ++ bodyConstraints
 
           
         
@@ -151,13 +152,13 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           val stCond = TypeVariable.fresh()
           val stResulst = TypeVariable.fresh()
 
-          val constBoolean = genConstraints(cond, stCond)
+          val constCond = genConstraints(cond, stCond)
           val constThenn = genConstraints(thenn, stResulst)
           val constElze = genConstraints(elze, stResulst)
 
           topLevelConstraint(stResulst) 
             ++ List(Constraint(stCond, BooleanType, cond.position)) 
-            ++ constBoolean ++ constThenn ++ constElze
+            ++ constCond ++ constThenn ++ constElze
 
 
         case Sequence(e1, e2) => 
@@ -166,32 +167,33 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
           val const1 = genConstraints(e1 , stExpr1)
           val const2 = genConstraints(e2, stExpr2)
 
-          Constraint(stExpr2, expected, e2.position) :: const1 ++ const2
+          topLevelConstraint(stExpr2) ++ const1 ++ const2
+
 
         case Error(msg) => 
           val stError = TypeVariable.fresh()
           val stMsg = TypeVariable.fresh()
           val constMsg = genConstraints(msg, stMsg)
 
+          topLevelConstraint(stError) 
+            ++ List(Constraint(stMsg, StringType, msg.position)) 
+            ++ constMsg
 
-          topLevelConstraint(stError) ++ List(Constraint(stMsg, StringType, msg.position)) ++ constMsg
 
-
-
-          
         case Match(scrut, cases) =>
           // Returns additional constraints from within the pattern with all bindings
           // from identifiers to types for names bound in the pattern.
           // (This is analogous to `transformPattern` in NameAnalyzer.)
           def patternBindings(pat: Pattern, expected: Type): (List[Constraint], Map[Identifier, Type]) = {
             pat match
+              // _
               case WildcardPattern() =>
                 (Nil, Map.empty)
-
+              // x
               case IdPattern(name) => 
                 val t = TypeVariable.fresh()
                 (List(Constraint(expected, t, pat.position)), Map(name -> t))
-
+              // 42, true, "abc"
               case LiteralPattern(lit) =>
                 var litType : Type = UnitType
                 lit match
@@ -211,7 +213,7 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
                   fatal(s"Unknown constructor: $constr", pat.position)                                            
                 }   
 
-                // will contain all constraints with the initial one that the scrutinee must have the constructor's parent type
+                // Contain all constraints with the initial one that the scrutinee must have the constructor's parent type
                 var allConstraints: List[Constraint] = List(Constraint(expected, sig.retType, pat.position))
                 var allBindings: Map[Identifier, Type] = Map.empty                                                
                                                                                                       
