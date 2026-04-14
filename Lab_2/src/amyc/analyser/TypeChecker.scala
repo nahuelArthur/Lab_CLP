@@ -38,8 +38,10 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         List(Constraint(found, expected, e.position))
 
 
-      // Vraiment pas sûr de la manière de faire mais je pense que pas mal d'expr peuvent se résoudre de la même manière
-      // du coup smart d'avoir un helper
+      /**
+       * Generates typing constraints for a binary expression. Both operands are constrained to share the same type,
+       * which must match the expected operand type `leftRightType`. Includes constraints from sub-expressions and the global context.
+       */
       def helperSimpleExp(lhs: Expr, rhs: Expr, globalExprType: Type, leftRightType: Type): List[Constraint] =
         val st = TypeVariable.fresh()
         val constLeft = genConstraints(lhs, st)
@@ -208,6 +210,7 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
                  
                 (List(Constraint(expected, litType, pat.position)), Map.empty)
 
+              // C(arg1, arg2)
               case CaseClassPattern(constr, args) =>
                 val sig = table.getConstructor(constr).getOrElse{                                                 
                   fatal(s"Unknown constructor: $constr", pat.position)                                            
@@ -227,15 +230,12 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
 
           def handleCase(cse: MatchCase, scrutExpected: Type): List[Constraint] = {
             val (patConstraints, moreEnv) = patternBindings(cse.pat, scrutExpected)
-
             val newEnv = env ++ moreEnv
 
-            val bodyConstraints =
-              genConstraints(cse.expr, expected)(using newEnv)
+            val bodyConstraints = genConstraints(cse.expr, expected)(using newEnv)
 
             patConstraints ++ bodyConstraints
           }
-
 
           val st = TypeVariable.fresh()
           genConstraints(scrut, st) ++
@@ -267,26 +267,27 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
       constraints match {
         case Nil => ()
         case Constraint(found, expected, pos) :: more =>
-          // HINT: You can use the `subst_*` helper above to replace a type variable
-          //       by another type in your current set of constraints.
-          if (found == expected) {
-        solveConstraints(more)
-        } else (found, expected) match {
+          // If "constraint" already respected 
+          if (found == expected) 
+            solveConstraints(more)
 
-          // cas 1 : variable à gauche
-          case (TypeVariable(id), tpe) =>
-            val newConstraints = subst_*(more, id, tpe)
-            solveConstraints(newConstraints)
+          else (found, expected) match 
+            // Case (unknown Type, basic Type), e.g (typeVariable, Int). Or (unknown Type, Unknown Type)
+            case (TypeVariable(id), tpe) =>
+              // Update the rest of the list according to the current constraint
+              val newConstraints = subst_*(more, id, tpe)
+              solveConstraints(newConstraints)
 
-          // cas 2 : variable à droite
-          case (tpe, TypeVariable(id)) =>
-            val newConstraints = subst_*(more, id, tpe)
-            solveConstraints(newConstraints)
+            // Case (basic Type, unknown Type), e.g (Int, typeVariable)
+            case (basicType, TypeVariable(id)) =>
+              // Update the rest of the list according to the current constraint
+              val newConstraints = subst_*(more, id, basicType)
+              solveConstraints(newConstraints)
 
-          // cas 3 : incompatibles
-          case _ =>
-            ctx.reporter.error(s"Cannot unify $found with $expected", pos)
-        }
+            // (basicType1, basicType2) and basicType1 != basicType2
+            case _ =>
+              ctx.reporter.error(s"Cannot unify $found with $expected", pos)
+          
       }
     }
 
