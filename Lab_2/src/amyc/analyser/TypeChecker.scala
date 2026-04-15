@@ -152,13 +152,13 @@ object TypeChecker extends Pipeline[(Program, SymbolTable), (Program, SymbolTabl
         
         case Ite(cond, thenn, elze) =>
           val stCond = TypeVariable.fresh()
-          val stResulst = TypeVariable.fresh()
+          val stResult = TypeVariable.fresh()
 
           val constCond = genConstraints(cond, stCond)
-          val constThenn = genConstraints(thenn, stResulst)
-          val constElze = genConstraints(elze, stResulst)
+          val constThenn = genConstraints(thenn, stResult)
+          val constElze = genConstraints(elze, stResult)
 
-          topLevelConstraint(stResulst) 
+          topLevelConstraint(stResult) 
             ++ List(Constraint(stCond, BooleanType, cond.position)) 
             ++ constCond ++ constThenn ++ constElze
 
