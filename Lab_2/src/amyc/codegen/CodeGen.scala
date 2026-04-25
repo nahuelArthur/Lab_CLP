@@ -66,21 +66,120 @@ object CodeGen extends Pipeline[(Program, SymbolTable), Module] {
           def matchAndBind(pat: Pattern): (Code, Map[Identifier, Int]) = pat match {
             case IdPattern(id) =>
               val idLocal = lh.getFreshLocal()
-              (Comment(pat.toString) <:> 
-              // Assign val to id.
-              SetLocal(idLocal) <:> 
-              // Return true (IdPattern always matches).
-              Const(1),
-              // Let the code generation of the expression which corresponds to this pattern
-              // know that the bound id is at local idLocal.
-              Map(id -> idLocal))
-            
-            case _ => ???
+              (
+                Comment(pat.toString) <:>
+                  // Assign val to id.
+                  SetLocal(idLocal) <:>
+                  // Return true (IdPattern always matches).
+                  Const(1),
+                // Let the code generation of the expression which corresponds to this pattern
+                // know that the bound id is at local idLocal.
+                Map(id -> idLocal)
+              )
+
+            case WildcardPattern() =>
+              //Always matches, binds nothing, consumes the value
+              (Comment(pat.toString) <:> Drop <:> Const(1), Map.empty)
+
+            case LiteralPattern(lit) =>
+              lit match
+                case IntLiteral(v) =>
+                  //Eq pops the two top elements on the stack, and compares them.
+                  (Comment(pat.toString) <:> Const(v) <:> Eq, Map.empty)
+                case BooleanLiteral(v) =>
+                  (Comment(pat.toString) <:> Const(if (v) 1 else 0) <:> Eq, Map.empty)
+                case UnitLiteral() =>
+                  (Comment(pat.toString) <:> Const(0) <:> Eq, Map.empty)
+                case StringLiteral(s) =>
+                  val scrutPtr = lh.getFreshLocal() //Pointer to the scrutinee string
+                  val litPtr = lh.getFreshLocal() //Pointer to a copy of the literal string s in memory
+                  val p1 = lh.getFreshLocal() //Iterator for the original string
+                  val p2 = lh.getFreshLocal() //Iterator for the copy string
+                  val b1 = lh.getFreshLocal() //Current bytes read from original string
+                  val b2 = lh.getFreshLocal() //Current bytes read from copy string
+                  val res = lh.getFreshLocal() //Result flag, becomes 0 when mismatch
+                  val loop = getFreshLabel("strEq") //A label name used by Loop(.....)
+
+                  val code =
+                    Comment(pat.toString) <:>
+                      //Consumes scrutinee pointer and stores in scrutPtr
+                      SetLocal(scrutPtr) <:>
+                      //Writes the bytes of s into memory at memoryBoundary, leaves the pointer on the stack
+                      mkString(s) <:>
+                      //Consumes the newly allocated pointer into litPtr
+                      SetLocal(litPtr) <:>
+                      //Initializes the iterators, GetLocal reads the value of its parameter and pushes it to the stack
+                      GetLocal(scrutPtr) <:> SetLocal(p1) <:>
+                      GetLocal(litPtr) <:> SetLocal(p2) <:>
+                      //Initialize result = true
+                      Const(1) <:> SetLocal(res) <:>
+                      //Then we start the loop
+                      Loop(loop) <:>
+                        //We push res to the stack
+                        GetLocal(res) <:>
+                        //If_void expects a condition on the stack, if 1 executes the then part, else (if 0) executes else part.
+                        If_void <:>
+                          //Read one byte from each string, 'Load8_u' reads one byte from memory at the address now on the stack, setLocal updates b with the value of the char
+                          GetLocal(p1) <:> Load8_u <:> SetLocal(b1) <:>
+                          GetLocal(p2) <:> Load8_u <:> SetLocal(b2) <:>
+                          //Eq compare the two bytes and If_void branches on the result of the comparison,
+                          //If equal continues else mismatch found
+                          GetLocal(b1) <:> GetLocal(b2) <:> Eq <:>
+                          If_void <:>
+                            //Bytes equal, if 0 we are done since null terminated else continue
+                            GetLocal(b1) <:> Const(0) <:> Eq <:>
+                            If_void <:>
+                              // end: do not branch
+                            Else <:>
+                              incr(p1) <:> incr(p2) <:>
+                              Br(loop) <:>
+                            End <:>
+                          Else <:>
+                            Const(0) <:> SetLocal(res) <:>
+                          End <:>
+                        Else <:>
+                        End <:>
+                      End <:>
+                      GetLocal(res)
+
+                  (code, Map.empty)
+
+            case CaseClassPattern(constr, args) =>
+              val ptr = lh.getFreshLocal()
+              //Pulls the constructor, error if cannot find it
+              val sig = table.getConstructor(constr).getOrElse(
+                sys.error(s"Unknown constructor in codegen: $constr"))
+              
+              val (checksCode, bindings) = 
+                args.zipWithIndex.foldLeft((Const(1) : Code, Map.empty[Identifier, Int])) {
+                  case ((acc, accBinds), (subPat, i)) =>
+                    val (subCode, subBinds) = matchAndBind(subPat)
+                    val nextAcc = 
+                      acc <:> 
+                        GetLocal(ptr) <:> adtField(i) <:> Load <:>
+                        subCode <:> 
+                        And
+                  
+                    (nextAcc, accBinds ++ subBinds)
+                }
+              
+              val code = 
+                Comment(pat.toString) <:>
+                SetLocal(ptr) <:>
+                GetLocal(ptr) <:> Load <:> Const(sig.index) <:> Eq <:>
+                If_i32 <:>
+                  checksCode <:>
+                Else <:>
+                  Const(0) <:>
+                End
+              
+              (code, bindings)
           }
 
           ???
-        
-        case _ => ???
+
+        case _ =>
+          ???
       }
     }
 
