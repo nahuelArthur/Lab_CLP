@@ -254,7 +254,40 @@ object CodeGen extends Pipeline[(Program, SymbolTable), Module] {
           Comment(expr.toString) <:> cgExpr(cond) <:> If_i32 <:> cgExpr(thenn) <:> Else <:> cgExpr(elze) <:> End
 
         case AmyCall(qname, args) =>
-          ???
+          table.getConstructor(qname) match {
+
+            case None =>
+              // not a constructor -> function call
+              val sig = table.getFunction(qname).getOrElse(sys.error(s"Unknown function: $qname"))
+              // evaluate each argument and then use call to pop each one of them and call the 
+              // function with them 
+              args.map(cgExpr) <:> Call(fullName(sig.owner, qname))
+
+            case Some(sig) =>
+              // return pointer
+              val ptr = lh.getFreshLocal()
+              // memoryBoundary : everything before it is used and everything after it is free
+              val alloc =
+                // save the current boundary as our ptr
+                // after alloc, ptr will point to our object and the boundary would move past it 
+                // so the next allocation wont overlap with it
+                GetGlobal(memoryBoundary) <:> SetLocal(ptr) <:>
+                // advance the boundary forward by 4 * (1 + args.size) -> 1 word for tag and 1 word per
+                // field and each word is 4 bytes (Global would read the value from index memoryBoundary, 
+                // which would be the value of the current boundary of the global variable table and push it on the stack) 
+                GetGlobal(memoryBoundary) <:> Const(4 * (1 + args.size)) <:> Add <:> SetGlobal(memoryBoundary)
+              // store constructor tag at ptr[0]
+              val tag = GetLocal(ptr) <:> Const(sig.index) <:> Store
+              // store each argument field at ptr[4], ptr[8], ...
+              var fieldIndex = 0
+              val fields: Code = args.map { arg =>
+                // get the current ptr addr push it and store the current arg in it
+                val code = GetLocal(ptr) <:> adtField(fieldIndex) <:> cgExpr(arg) <:> Store
+                fieldIndex += 1
+                code
+              }
+              alloc <:> tag <:> fields <:> GetLocal(ptr)
+          }
         
         case Error(msg) =>
           // Unreachable crashes the program to mimic the behavior of an error 
