@@ -178,6 +178,42 @@ object CodeGen extends Pipeline[(Program, SymbolTable), Module] {
 
           ???
 
+        case BooleanLiteral(b) =>
+          Comment(expr.toString) <:> Const(if b then 1 else 0)  
+
+        case UnitLiteral() => 
+          Comment(expr.toString) <:> Const(0)  
+
+        case StringLiteral(value) => 
+          // allocate mem and leave pointer on the stack
+          Comment(expr.toString) <:> mkString(value)
+
+        case Variable(name) =>
+          Comment(expr.toString) <:> GetLocal(locals(name))
+
+        case Plus(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Add
+
+        case Minus(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Sub
+
+        case Times(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Mul
+
+        case AmyDiv(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Div
+
+        // Rem = remainder (wasm equivalent for mod)
+        case Mod(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Rem
+
+        // use the signed variants since Amy integers are signed
+        case LessThan(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Lt_s
+
+        case LessEquals(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Le_s
+
         case _ =>
           ???
       }
