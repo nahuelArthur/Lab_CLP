@@ -214,6 +214,52 @@ object CodeGen extends Pipeline[(Program, SymbolTable), Module] {
         case LessEquals(lhs, rhs) =>
           Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Le_s
 
+        case AmyAnd(lhs, rhs) =>
+          // evaluate lhs, return 0 if false and evaluate rhs if true
+          Comment(expr.toString) <:> cgExpr(lhs) <:> If_i32 <:> cgExpr(rhs) <:> Else <:> Const(0) <:> End
+
+        case AmyOr(lhs, rhs) =>
+          Comment(expr.toString) <:> cgExpr(lhs) <:> If_i32 <:> Const(1) <:> Else <:> cgExpr(rhs) <:> End
+
+        case Equals(lhs, rhs) =>
+          // equality by reference
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Eq
+
+        case Concat(lhs, rhs) =>
+          // reuse String_concat from Utils.scala
+          Comment(expr.toString) <:> cgExpr(lhs) <:> cgExpr(rhs) <:> Call("String_concat")
+
+        case Not(e) =>
+          // Eqz = equal to zero so it pops a value from the stack and pushes the opposite
+          // back, if it pops 0 it pushes 1 and 1 if it pops 0
+          Comment(expr.toString) <:> cgExpr(e) <:> Eqz
+
+        case Neg(e) =>
+          // there is no negate instruction in wasm so we basically need to compute 0 - e
+          Comment(expr.toString) <:> Const(0) <:> cgExpr(e) <:> Sub
+
+        case Sequence(e1, e2) =>
+          // we only care about the value of e2, so we drop e1 after evaluating it 
+          // (still need to evaluate it for side effects)
+          Comment(expr.toString) <:> cgExpr(e1) <:> Drop <:> cgExpr(e2)
+
+        case Let(df, value, body) =>
+          // reserve a new wasm local variable slot
+          val idx = lh.getFreshLocal()
+          // evaluate rhs and store it in idx then evaluate the body with 
+          // the new locals containing the df.name -> idx binding
+          Comment(expr.toString) <:> cgExpr(value) <:> SetLocal(idx) <:> cgExpr(body)(locals + (df.name -> idx), lh)
+
+        case Ite(cond, thenn, elze) =>
+          Comment(expr.toString) <:> cgExpr(cond) <:> If_i32 <:> cgExpr(thenn) <:> Else <:> cgExpr(elze) <:> End
+
+        case AmyCall(qname, args) =>
+          ???
+        
+        case Error(msg) =>
+          // Unreachable crashes the program to mimic the behavior of an error 
+          Comment(expr.toString) <:> cgExpr(msg) <:> Call("Std_printString") <:> Drop <:> Unreachable
+
         case _ =>
           ???
       }
