@@ -16,7 +16,7 @@ We have written Amy all semester in plain text editors with no feedback beyond t
 
 Separately, Amy's `String` type is barely usable: it can be printed and concatenated, and that is essentially it. There is no way to take a substring, ask for a string's length, or replace a fragment. Any program that wants to manipulate text has to fall back to character-level tricks that the language does not really support either. This is a much smaller gap than the tooling one, but it makes Amy feel more like a calculator than a programming language.
 
-These two extensions are complementary. The LSP work attacks the *tooling* side; improved strings attack the *standard library* side. They share almost no code paths, which makes them ideal to develop in parallel — a stall on one does not block the other. The LSP audit also stress-tests source-position handling — a quiet bug source — which is something I want to fix regardless.
+These two extensions are complementary. The LSP work attacks the *tooling* side; improved strings attack the *standard library* side. They share almost no code paths, which makes them ideal to develop in parallel — a stall on one does not block the other. The LSP audit also stress-tests source-position handling — a quiet bug source — which is something we want to fix regardless.
 
 ---
 
@@ -24,7 +24,7 @@ These two extensions are complementary. The LSP work attacks the *tooling* side;
 
 ### 2.1 Extension A — Language Server (5.2)
 
-A new `amyc --lsp` mode that speaks LSP over stdio via [LSP4J](https://github.com/eclipse/lsp4j), paired with a thin VSCode extension (~30 lines of TypeScript using `vscode-languageclient`) that launches it for `.amy` files.
+A new `amyc --lsp` mode that speaks LSP over stdio via [LSP4J](https://github.com/eclipse/lsp4j), paired with a thin VSCode extension (vscode-languageclient) that launches it for `.amy` files.
 
 **Features (in priority order):**
 
