@@ -1,6 +1,6 @@
 # Lab 6 Proposal: Developer Tooling for Amy
 
-**Authors:** Nikita Karpachev, Nahuel Della-Valle, Adrian Mikhaiel
+**Authors:** Nikita Karpachev (373884), Nahuel Della-Valle (374165), Adrian Mikhaiel (380437)
 
 **Extensions chosen:**
 - Section 5.2 — Language Server (2 points)
