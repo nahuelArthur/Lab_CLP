@@ -1,12 +1,12 @@
-# Lab 6 Proposal: Language Server and Improved String Support for Amy
+# Lab 6 Proposal: Developer Tooling for Amy
 
-**Authors:** Nikita Karpachev (373884), Nahuel Della-Valle (374165), Adrian Mikhaiel (380437)
+**Authors:** Nikita Karpachev, Nahuel Della-Valle, Adrian Mikhaiel
 
 **Extensions chosen:**
 - Section 5.2 — Language Server (2 points)
-- Section 3.5 — Improved String Support (2 points)
+- Section 5.1 — Code Formatter (1 point)
 
-**Total: 4 points.**
+**Total: 3 points.**
 
 ---
 
@@ -31,29 +31,26 @@ We want to add an `amyc --lsp` mode that communicates over stdio using [LSP4J](h
 
 ---
 
-## 2. Extension B — Improved String Support (3.5)
+## 2. Extension B — Code Formatter (5.1)
 
-Right now, Amy's `String` type can be printed and concatenated, and that's it. We'd like to add a handful of string functions to `Std`. They'll be declared as ordinary Amy functions, so no new AST nodes are needed:
+We want to add an `amyc --format` mode that pretty-prints Amy source files according to a consistent style. The formatter is a natural complement to the language server: once implemented, it will also be exposed as a `textDocument/formatting` endpoint in LSP mode, so users get on-save formatting directly in VSCode.
 
-- `Std.length(s: String): Int` — number of characters in `s`.
-- `Std.substring(s: String, from: Int, to: Int): String` — characters from `from` (inclusive) to `to` (exclusive).
-- `Std.replace(s: String, target: String, repl: String): String` — replaces all occurrences of `target` with `repl`.
-- `Std.charAt(s: String, i: Int): Int` — Unicode code point at index `i` (sidesteps the need for a `Char` type).
-- `Std.indexOf(s: String, target: String): Int` — first index of `target` in `s`, or `-1` if not found.
+**Features:**
 
-**Example:**
+- **`--format` mode**: re-formats a `.amy` file and writes the result to stdout (or in-place with a flag), applying consistent indentation, spacing around operators, and line breaks.
+- **Comment preservation**: comments are currently discarded by the lexer; the formatter will operate at the token level so that comments are retained in their original positions.
+- **LSP integration** (`textDocument/formatting`): the language server will call the formatter on demand and return the edits to the editor, enabling on-save formatting in VSCode.
 
-```scala
-val greeting: String = "Hello, world!";
-Std.printInt(Std.length(greeting));                      // 13
-Std.printString(Std.substring(greeting, 7, 12));         // "world"
-Std.printString(Std.replace(greeting, "world", "Amy"));  // "Hello, Amy!"
-Std.printInt(Std.indexOf(greeting, "world"));            // 7
-```
+**Style rules (subset):**
+
+- 2-space indentation for function bodies and match cases.
+- Single space around binary operators and after commas.
+- `end` markers on their own line, aligned with their opening keyword.
+- Blank line between top-level definitions.
 
 **Implementation plan:**
 
-- Add the function signatures to the `Std` module so the type checker knows about them.
-- Implement each in WebAssembly (`.wat`), reusing the existing heap-allocation primitive for the ones that return new strings (`substring`, `replace`).
-- `substring` and `charAt` will call `error("index out of bounds")` on invalid indices rather than reading garbage memory.
-- Add a test file in Amy covering each function, including edge cases like empty strings, full-length substrings, and `replace` with no match.
+- Modify the lexer to emit comment tokens (currently stripped) so they can be threaded through and re-emitted by the formatter.
+- Implement the formatter as a pretty-printer over the token stream, applying the style rules above.
+- Add the `--format` flag to `Main` that runs the lexer and feeds the token stream to the formatter.
+- Wire the formatter into the language server as a `textDocument/formatting` handler, converting the reformatted text into LSP `TextEdit` objects.
