@@ -33,14 +33,12 @@ We want to add an `amyc --lsp` mode that communicates over stdio using [LSP4J](h
 
 ## 2. Extension B — Code Formatter (5.1)
 
-We want to add an `amyc --format` mode that pretty-prints Amy source files according to a consistent style. The formatter is a natural complement to the language server: once implemented, it will also be exposed as a `textDocument/formatting` endpoint in LSP mode, so users get on-save formatting directly in VSCode.
+We want to add an `amyc --format` mode that pretty-prints Amy source files according to a consistent style.
 
 **Features:**
 
 - **`--format` mode**: re-formats a `.amy` file and writes the result to stdout (or in-place with a flag), applying consistent indentation, spacing around operators, and line breaks.
 - **Comment preservation**: comments are currently discarded by the lexer; the formatter will operate at the token level so that comments are retained in their original positions.
-- **LSP integration** (`textDocument/formatting`): the language server will call the formatter on demand and return the edits to the editor, enabling on-save formatting in VSCode.
-
 **Style rules (subset):**
 
 - 2-space indentation for function bodies and match cases.
@@ -53,4 +51,3 @@ We want to add an `amyc --format` mode that pretty-prints Amy source files accor
 - Modify the lexer to emit comment tokens (currently stripped) so they can be threaded through and re-emitted by the formatter.
 - Implement the formatter as a pretty-printer over the token stream, applying the style rules above.
 - Add the `--format` flag to `Main` that runs the lexer and feeds the token stream to the formatter.
-- Wire the formatter into the language server as a `textDocument/formatting` handler, converting the reformatted text into LSP `TextEdit` objects.
