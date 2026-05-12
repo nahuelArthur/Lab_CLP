@@ -16,6 +16,7 @@ object Main extends MainHelpers {
       case "--printNames"  => ctx = ctx.copy(printNames = true)
       case "--interpret"   => ctx = ctx.copy(interpret = true)
       case "--type-check"  => ctx = ctx.copy(typeCheck = true)
+      case "--format"      => ctx = ctx.copy(format = true)
       case "--help"        => ctx = ctx.copy(help = true)
       case file            => ctx = ctx.copy(files = ctx.files :+ file)
     }
@@ -39,14 +40,16 @@ object Main extends MainHelpers {
           |  --printTrees     Print trees after parsing and exit
           |  --printNames     Print trees with unique namas after name analyzer and exit
           |  --type-check     Type-check the program and print trees
+          |  --format         Pretty-print the input file to stdout
           |  --help           Print this message
         """.stripMargin
       }
       println(helpMsg)
       sys.exit(0)
     }
-    val pipeline = 
-      AmyLexer.andThen(
+    val pipeline =
+      if (ctx.format) AmyLexer.andThen(Formatter)
+      else AmyLexer.andThen(TokenFilter).andThen(
         if (ctx.printTokens) DisplayTokens
         else Parser.andThen(
           if (ctx.printTrees) treePrinterN("Trees after parsing")

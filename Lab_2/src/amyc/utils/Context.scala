@@ -9,5 +9,6 @@ case class Context(
   printNames: Boolean = false,
   interpret: Boolean = false,
   typeCheck: Boolean = false,
+  format: Boolean = false,
   help: Boolean = false
 )
