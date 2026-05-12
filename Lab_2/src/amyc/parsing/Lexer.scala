@@ -266,15 +266,24 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
                 case DelimiterValue(value) => Some(Tokens.DelimiterToken(value.mkString("")).setPos(pos))
 
 
-        // Ignore whitespace and comments
+        // preserve whitespace and comments for now for the formatter
+        case _ if token.rule == whitespaceRule =>
+            token.value match
+                case WhitespaceValue(value) => Some(Tokens.SpaceToken(value.mkString("")).setPos(pos))
+        case _ if token.rule == singleCommentRule =>
+            token.value match
+                case CommentValue(value) => Some(Tokens.CommentToken(value.mkString("")).setPos(pos))
+        case _ if token.rule == closedMultiCommentRule =>
+            token.value match
+                case CommentValue(value) => Some(Tokens.CommentToken(value.mkString("")).setPos(pos))
 
         // Check if the multi-line comments are closed
-        case _ if token.rule == openMultiCommentRule => 
+        case _ if token.rule == openMultiCommentRule =>
             token.value match
                 case CommentValue(_) =>
                     Some(Tokens.ErrorToken("Unclosed comments").setPos(pos))
-                
-            
+
+
         case _ =>
             None
     end match

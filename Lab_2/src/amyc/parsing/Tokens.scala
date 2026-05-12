@@ -19,7 +19,7 @@ object Tokens {
   final case class DelimiterToken(value: String) extends Token  // .,:;(){}[]= and => and :=
   final case class OperatorToken(name: String) extends Token    // e.g. "+"
   final case class CommentToken(text: String) extends Token     // e.g. "// this is a comment"
-  final case class SpaceToken() extends Token                   // e.g. "\n  "
+  final case class SpaceToken(value: String) extends Token      // e.g. "\n  "
   final case class ErrorToken(content: String) extends Token
   final case class EOFToken() extends Token                     // special token at the end of file
 }
