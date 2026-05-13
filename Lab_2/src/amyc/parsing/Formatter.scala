@@ -13,24 +13,108 @@ object TokenFilter extends Pipeline[Iterator[Token], Iterator[Token]] {
     }
 }
 
-// first version of the formatter (skeleton), input = output
 object Formatter extends Pipeline[Iterator[Token], Unit] {
+
+  // returns true if a token should never have a space before it (e.g. add(x) and not add( x ))
+  private def noSpaceBefore(t: Token): Boolean = t match {
+    case DelimiterToken(v) => Set(")", "]", ",", ";", ".", ":").contains(v)
+    case _ => false
+  }
+
+  // returns true if a token should never have a space after it (e.g. !b not ! b)
+  private def noSpaceAfter(t: Token): Boolean = t match {
+    case DelimiterToken(v) => Set("(", "[", ".").contains(v)
+    case OperatorToken("!") => true
+    case _ => false
+  }
+
+  // ( has no space before it when preceded by an identifier, type, ) or _
+  // but there is a space when its something else like if (cond)
+  private def isCallLike(t: Token): Boolean = t match {
+    case IdentifierToken(_) | PrimTypeToken(_) | DelimiterToken(")") => true
+    case KeywordToken("_") | KeywordToken("error") => true
+    case _ => false
+  }
+
   override def run(ctx: Context)(tokens: Iterator[Token]): Unit = {
+    // convert to vector so we can have access to the previous token (toks(i-1))
+    // needed to make spacing decisions 
+    val toks = tokens.toVector
     val sb = new StringBuilder
-    tokens.foreach {
-      case SpaceToken(value)   => sb.append(value)
-      case CommentToken(text)  => sb.append(text)
-      case EOFToken()          => ()
-      case KeywordToken(v)     => sb.append(v)
-      case PrimTypeToken(v)    => sb.append(v)
-      case IdentifierToken(n)  => sb.append(n)
-      case IntLitToken(v)      => sb.append(v.toString)
-      case StringLitToken(v)   => sb.append("\""); sb.append(v); sb.append("\"")
-      case BoolLitToken(v)     => sb.append(v.toString)
-      case DelimiterToken(v)   => sb.append(v)
-      case OperatorToken(n)    => sb.append(n)
-      case ErrorToken(c)       => sb.append(c)
+
+    // iterate over every token
+    for (i <- toks.indices) {
+      val tok = toks(i)
+      val prev = if (i > 0) Some(toks(i - 1)) else None
+
+      tok match {
+        case EOFToken() => ()
+
+        case SpaceToken(v) =>
+          // make sure to not have mutliple new lines like /n/n -> collapse them to exactly /n
+          if (v.contains('\n')) sb.append('\n')
+          // make sure that the file doesnt already end with a white space before emitting 
+          // so we prevent double-spacing
+          else if (!sb.endsWith(" ") && !sb.endsWith("\n")) sb.append(' ')
+
+        case CommentToken(text) =>
+          // comments should be added on their own line, so we add a newline token before 
+          // the actual comment tokens 
+          if (!sb.endsWith("\n")) sb.append('\n')
+          sb.append(text)
+
+        case KeywordToken("end") =>
+          // end always starts on its own line (same as comment)
+          if (!sb.endsWith("\n")) sb.append('\n')
+          sb.append("end")
+
+        case KeywordToken("def") =>
+          // blank line (/n/n) before def
+          if (!sb.endsWith("\n\n")) {
+            if (!sb.endsWith("\n")) sb.append('\n')
+            sb.append('\n')
+          }
+          sb.append("def")
+
+        case _ =>
+          val text = tok match {
+            case KeywordToken(v) => v
+            case PrimTypeToken(v) => v
+            case IdentifierToken(n) => n
+            case IntLitToken(v) => v.toString
+            // StringLitToken strips the quotes when storing the value so we need to add them back
+            case StringLitToken(v) => "\"" + v + "\""
+            case BoolLitToken(v) => v.toString
+            case DelimiterToken(v) => v
+            case OperatorToken(n) => n
+            case ErrorToken(c) => c
+            case _ => ""
+          }
+
+          // decide if a space is needed before this token -> all 3 conditions must be satisfied
+          val needSpace = !sb.endsWith(" ") && !sb.endsWith("\n") && {
+            tok match {
+              case DelimiterToken("(") =>
+                // space before ( unless it follows a call token (e.g. add())
+                !prev.exists(isCallLike)
+              case _ =>
+                !noSpaceBefore(tok) && !prev.exists(noSpaceAfter)
+            }
+          }
+
+          if (needSpace) sb.append(' ')
+          sb.append(text)
+
+          // we need a space after writing +, -, etc 
+          tok match {
+            case OperatorToken(_) | DelimiterToken(",") => sb.append(' ')
+            case _ => ()
+          }
+      }
     }
+
+    // write the output to stdout 
     print(sb.toString)
   }
 }
+
