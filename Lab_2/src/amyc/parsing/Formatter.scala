@@ -2,6 +2,7 @@ package amyc.parsing
 
 import amyc.utils._
 import amyc.parsing.Tokens._
+import scala.collection.mutable
 
 // delete the comment and the whitespace tokens before the parsing step as it was before
 object TokenFilter extends Pipeline[Iterator[Token], Iterator[Token]] {
@@ -42,6 +43,37 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
     val toks = tokens.toVector
     val sb = new StringBuilder
 
+    // track how many levels of indent are we currently deep in 
+    var indent = 0
+
+    // we'll use this as a stack to track what block kinds we're in (e.g. object, def, brace)
+    val scopes = mutable.ArrayBuffer[String]()
+
+    def pushScope(kind: String): Unit = {
+      scopes += kind
+      indent += 1
+    }
+    def popScope(): Unit = {
+      if (scopes.nonEmpty) {
+        scopes.remove(scopes.size - 1)
+        indent -= 1
+      }
+    }
+
+    // returns true if the buffer ends with a '\n' followed only by spaces
+    // -> after skipping spaces, return true if we landed on a \n (and the buffer wasn't empty
+    def endsOnFreshLine: Boolean = {
+      var k = sb.length - 1
+      while (k >= 0 && sb.charAt(k) == ' ') k -= 1
+      k >= 0 && sb.charAt(k) == '\n'
+    }
+
+    // writes a single newline then indent for the next block 
+    def writeNewline(): Unit = {
+      sb.append('\n')
+      sb.append("  " * indent)
+    }
+
     // iterate over every token
     for (i <- toks.indices) {
       val tok = toks(i)
@@ -52,27 +84,27 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
 
         case SpaceToken(v) =>
           // make sure to not have mutliple new lines like /n/n -> collapse them to exactly /n
-          if (v.contains('\n')) sb.append('\n')
-          // make sure that the file doesnt already end with a white space before emitting 
+          if (v.contains('\n')) writeNewline()
+          // make sure that the file doesnt already end with a white space before emitting
           // so we prevent double-spacing
-          else if (!sb.endsWith(" ") && !sb.endsWith("\n")) sb.append(' ')
+          else if (!sb.endsWith(" ") && !endsOnFreshLine) sb.append(' ')
 
         case CommentToken(text) =>
-          // comments should be added on their own line, so we add a newline token before 
-          // the actual comment tokens 
-          if (!sb.endsWith("\n")) sb.append('\n')
+          // comments should be added on their own line, so we add a newline token before
+          // the actual comment tokens
+          if (!endsOnFreshLine) writeNewline()
           sb.append(text)
 
         case KeywordToken("end") =>
           // end always starts on its own line (same as comment)
-          if (!sb.endsWith("\n")) sb.append('\n')
+          if (!endsOnFreshLine) writeNewline()
           sb.append("end")
 
         case KeywordToken("def") =>
           // blank line (/n/n) before def
           if (!sb.endsWith("\n\n")) {
-            if (!sb.endsWith("\n")) sb.append('\n')
-            sb.append('\n')
+            if (!endsOnFreshLine) writeNewline()
+            writeNewline()
           }
           sb.append("def")
 
@@ -92,7 +124,7 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
           }
 
           // decide if a space is needed before this token -> all 3 conditions must be satisfied
-          val needSpace = !sb.endsWith(" ") && !sb.endsWith("\n") && {
+          val needSpace = !sb.endsWith(" ") && !endsOnFreshLine && {
             tok match {
               case DelimiterToken("(") =>
                 // space before ( unless it follows a call token (e.g. add())
