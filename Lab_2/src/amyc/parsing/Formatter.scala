@@ -96,9 +96,34 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
           sb.append(text)
 
         case KeywordToken("end") =>
-          // end always starts on its own line (same as comment)
-          if (!endsOnFreshLine) writeNewline()
+          var j = i + 1
+          // we skip every white space and comment token after the end bcs its structure 
+          // is end if so if we take only the next token we'll hit the white space and not the if 
+          while (j < toks.length && (toks(j).isInstanceOf[SpaceToken] || toks(j).isInstanceOf[CommentToken])) {
+            j += 1
+          }
+          val next = if (j < toks.length) Some(toks(j)) else None
+          // decide whether this `end` closes a scope we actually pushed (we dont push if or match)
+          val skipsPop = next match {
+            case Some(KeywordToken("if")) | Some(KeywordToken("match")) => true
+            case _ => false
+          }
+          // if this end actually corresponds to a scope we pushed, pop it so the indent decrements
+          if (!skipsPop) popScope()
+  
+          if (endsOnFreshLine) {
+            // make sure the indent is correct if we're on a new line 
+            while (sb.length > 0 && sb.charAt(sb.length - 1) == ' ') sb.deleteCharAt(sb.length - 1)
+            sb.append("  " * indent)
+          } else {
+            writeNewline()
+          }
           sb.append("end")
+
+        case KeywordToken("object") =>
+          // emit the keyword then open a scope so everything that comes after will use indent=1
+          sb.append("object")
+          pushScope("object")
 
         case KeywordToken("def") =>
           // blank line (/n/n) before def
@@ -107,6 +132,8 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
             writeNewline()
           }
           sb.append("def")
+          // open a scope for the func body
+          pushScope("def")
 
         case _ =>
           val text = tok match {
