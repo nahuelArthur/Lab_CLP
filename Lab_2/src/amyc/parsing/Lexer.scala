@@ -227,61 +227,139 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
     */
   def toAmyToken(pt: (Position, com.ziplex.lexer.Token[Char])): Option[Token] =
     val (pos, token) = pt
+
+    val endPos: Position = pos match {
+      case sp: SourcePosition =>
+        sp.advanceBy(token.matched.efficientList.mkString(""))
+      case _ =>
+        pos
+    }
+
+
     token.rule match
         case _ if token.rule == keywordRule => 
             token.value match
-                case KeywordValue(value) => Some(Tokens.KeywordToken(value.mkString("")).setPos(pos))
+                case KeywordValue(value) => 
+                    Some(
+                        Tokens
+                            .KeywordToken(value.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                        )
         case _ if token.rule == primitiveTypeRule =>
             token.value match
-                case PrimitiveTypeValue(value) => Some(Tokens.PrimTypeToken(value.mkString("")).setPos(pos))
+                case PrimitiveTypeValue(value) => 
+                    Some(
+                        Tokens
+                            .PrimTypeToken(value.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                        )
         case _ if token.rule == booleanLiteralRule =>
             token.value match
-                case BooleanLiteralValue.True  => Some(Tokens.BoolLitToken(true).setPos(pos))
-                case BooleanLiteralValue.False => Some(Tokens.BoolLitToken(false).setPos(pos))
+                case BooleanLiteralValue.True  => 
+                    Some(
+                        Tokens
+                            .BoolLitToken(true)
+                            .setPosWithEnd(pos, endPos)
+                        )
+                case BooleanLiteralValue.False => Some(
+                        Tokens
+                            .BoolLitToken(false)
+                            .setPosWithEnd(pos, endPos)
+                        )
         case _ if token.rule == operatorRule =>
             token.value match
-                case OperatorValue(name) => Some(Tokens.OperatorToken(name.mkString("")).setPos(pos))
+                case OperatorValue(name) => 
+                    Some(
+                        Tokens
+                            .OperatorToken(name.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                        )
         case _ if token.rule == identifierRule =>
             token.value match
-                case IdentifierValue(name) => Some(Tokens.IdentifierToken(name.mkString("")).setPos(pos))
+                case IdentifierValue(name) =>
+                    Some(
+              Tokens
+                .IdentifierToken(name.mkString(""))
+                .setPosWithEnd(pos, endPos)
+            )
         case _ if token.rule == integerLiteralRule =>
             token.value match 
                 case IntegerValue(text) => 
                     val big : BigInt = BigInt(text.mkString(""))
 
                     // Check if the integer value fit in a Int(32)
-                    if (big < Int.MinValue || big > Int.MaxValue) 
-                        then Some(Tokens.ErrorToken("Integer value cannot be represented with an Int32"))
-                    else 
-                        Some(Tokens.IntLitToken(big.toInt).setPos(pos)) 
+                    if (big < Int.MinValue || big > Int.MaxValue) {
+                        Some(
+                            Tokens
+                            .ErrorToken(
+                                "Integer value cannot be represented with an Int32"
+                            )
+                            .setPosWithEnd(pos, endPos)
+                        )
+                    }
+                    else {
+                        Some(
+                            Tokens
+                            .IntLitToken(big.toInt)
+                            .setPosWithEnd(pos, endPos)
+                        )
+                    }
                 
         case _ if token.rule == stringLiteralRule =>
             token.value match
                 case StringLiteralValue(value) => 
                     // remove surrounding quotes
                     val str = value.tail.init.mkString("")
-                    Some(Tokens.StringLitToken(str).setPos(pos))
+                    Some(
+                        Tokens
+                            .StringLitToken(str)
+                            .setPosWithEnd(pos, endPos)
+                        )
         case _ if token.rule == delimiterRule =>
             token.value match
-                case DelimiterValue(value) => Some(Tokens.DelimiterToken(value.mkString("")).setPos(pos))
+                case DelimiterValue(value) => 
+                    Some(
+                        Tokens
+                            .DelimiterToken(value.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                    )
 
 
         // preserve whitespace and comments for now for the formatter
         case _ if token.rule == whitespaceRule =>
             token.value match
-                case WhitespaceValue(value) => Some(Tokens.SpaceToken(value.mkString("")).setPos(pos))
+                case WhitespaceValue(value) => 
+                    Some(
+                        Tokens
+                            .SpaceToken(value.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                    )
         case _ if token.rule == singleCommentRule =>
             token.value match
-                case CommentValue(value) => Some(Tokens.CommentToken(value.mkString("")).setPos(pos))
+                case CommentValue(value) => 
+                    Some(
+                        Tokens
+                            .CommentToken(value.mkString(""))
+                            .setPosWithEnd(pos, endPos)
+                    )
         case _ if token.rule == closedMultiCommentRule =>
             token.value match
-                case CommentValue(value) => Some(Tokens.CommentToken(value.mkString("")).setPos(pos))
+                case CommentValue(value) => 
+                    Some(
+                    Tokens
+                        .CommentToken(value.mkString(""))
+                        .setPosWithEnd(pos, endPos)
+                    )
 
         // Check if the multi-line comments are closed
         case _ if token.rule == openMultiCommentRule =>
             token.value match
                 case CommentValue(_) =>
-                    Some(Tokens.ErrorToken("Unclosed comments").setPos(pos))
+                    Some(
+                        Tokens
+                            .ErrorToken("Unclosed comments")
+                            .setPosWithEnd(pos, endPos)
+                        )
 
 
         case _ =>
