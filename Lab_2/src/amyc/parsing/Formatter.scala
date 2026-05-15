@@ -3,6 +3,8 @@ package amyc.parsing
 import amyc.utils._
 import amyc.parsing.Tokens._
 import scala.collection.mutable
+import java.nio.file.{Files, Paths}
+import java.nio.charset.StandardCharsets
 
 // delete the comment and the whitespace tokens before the parsing step as it was before
 object TokenFilter extends Pipeline[Iterator[Token], Iterator[Token]] {
@@ -220,8 +222,12 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
       }
     }
 
-    // write the output to stdout 
-    print(sb.toString)
+    // either overwrite the input file (--format-in-place) or print to stdout
+    if (ctx.formatInPlace && ctx.files.nonEmpty) {
+      Files.write(Paths.get(ctx.files.head), sb.toString.getBytes(StandardCharsets.UTF_8))
+    } else {
+      print(sb.toString)
+    }
   }
 }
 

@@ -17,6 +17,7 @@ object Main extends MainHelpers {
       case "--interpret"   => ctx = ctx.copy(interpret = true)
       case "--type-check"  => ctx = ctx.copy(typeCheck = true)
       case "--format"      => ctx = ctx.copy(format = true)
+      case "--format-in-place" => ctx = ctx.copy(format = true, formatInPlace = true)
       case "--help"        => ctx = ctx.copy(help = true)
       case file            => ctx = ctx.copy(files = ctx.files :+ file)
     }
@@ -41,6 +42,7 @@ object Main extends MainHelpers {
           |  --printNames     Print trees with unique namas after name analyzer and exit
           |  --type-check     Type-check the program and print trees
           |  --format         Pretty-print the input file to stdout
+          |  --format-in-place  Pretty-print and overwrite the input file
           |  --help           Print this message
         """.stripMargin
       }

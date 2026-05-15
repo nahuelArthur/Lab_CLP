@@ -10,5 +10,6 @@ case class Context(
   interpret: Boolean = false,
   typeCheck: Boolean = false,
   format: Boolean = false,
+  formatInPlace: Boolean = false,
   help: Boolean = false
 )
