@@ -40,6 +40,7 @@ class CodegenTests extends ExecutionTests {
 
   val pipeline =
     AmyLexer
+    .andThen(TokenFilter)
     .andThen(Parser)
     .andThen(NameAnalyzer)
     .andThen(TypeChecker)

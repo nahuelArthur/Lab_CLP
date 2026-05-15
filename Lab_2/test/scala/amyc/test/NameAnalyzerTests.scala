@@ -31,7 +31,7 @@ class NameAnalyzerTests extends TestSuite {
     }
   }
 
-  val pipeline = AmyLexer.andThen(Parser).andThen(NameAnalyzer).andThen(treePrinterS)
+  val pipeline = AmyLexer.andThen(TokenFilter).andThen(Parser).andThen(NameAnalyzer).andThen(treePrinterS)
 
   val baseDir = "nameAnalyzer"
 

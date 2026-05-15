@@ -4,7 +4,7 @@ import amyc.parsing._
 import org.junit.Test
 
 class LexerTests extends TestSuite {
-  val pipeline = AmyLexer.andThen(DisplayTokens)
+  val pipeline = AmyLexer.andThen(TokenFilter).andThen(DisplayTokens)
 
   val baseDir = "lexer"
 

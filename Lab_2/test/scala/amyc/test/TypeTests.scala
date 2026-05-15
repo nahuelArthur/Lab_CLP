@@ -15,7 +15,7 @@ class TyperTests extends TestSuite {
     }
   }
 
-  val pipeline = AmyLexer.andThen(Parser).andThen(NameAnalyzer).andThen(TypeChecker).andThen(unit)
+  val pipeline = AmyLexer.andThen(TokenFilter).andThen(Parser).andThen(NameAnalyzer).andThen(TypeChecker).andThen(unit)
 
   val baseDir = "typer"
 

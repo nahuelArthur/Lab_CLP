@@ -17,7 +17,7 @@ class ParserTests extends TestSuite {
       }
     }
   }
-  val pipeline = AmyLexer.andThen(Parser).andThen(treePrinterN(""))
+  val pipeline = AmyLexer.andThen(TokenFilter).andThen(Parser).andThen(treePrinterN(""))
 
   val baseDir = "parser"
 
