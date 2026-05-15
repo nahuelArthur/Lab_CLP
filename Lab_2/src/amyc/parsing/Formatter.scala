@@ -125,6 +125,30 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
           sb.append("object")
           pushScope("object")
 
+        case DelimiterToken("{") =>
+          // `{` opens a match block, emit it and then push the scope 
+          // so everything after the brace gets indented deeper
+          if (!sb.endsWith(" ") && !endsOnFreshLine) sb.append(' ')
+          sb.append("{")
+          pushScope("brace")
+
+        case DelimiterToken("}") =>
+          // same logic as for the end token 
+          popScope()
+          if (endsOnFreshLine) {
+            while (sb.length > 0 && sb.charAt(sb.length - 1) == ' ') sb.deleteCharAt(sb.length - 1)
+            sb.append("  " * indent)
+          } else {
+            writeNewline()
+          }
+          sb.append("}")
+
+        case KeywordToken("case") =>
+          // every `case` starts on its own new line, correctly indented with the 
+          // previously pushed scope 
+          if (!endsOnFreshLine) writeNewline()
+          sb.append("case")
+
         case KeywordToken("def") =>
           // blank line (/n/n) before def
           if (!sb.endsWith("\n\n")) {
