@@ -230,7 +230,7 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
 
     val endPos: Position = pos match {
       case sp: SourcePosition =>
-        sp.advanceBy(token.matched.efficientList.mkString(""))
+        sp.advanceBy(token.originalCharacters.mkString(""))
       case _ =>
         pos
     }
@@ -486,7 +486,7 @@ object ZiplexTokens {
   end BooleanLiteralValueInjection
 
   case object OperatorValueInjection:
-    def toValue(v: Sequence[Char]): TokenValue = OperatorValue(v.efficientList)
+      def toValue(v: Sequence[Char]): TokenValue = OperatorValue(v.efficientList)
       def toCharacters(t: TokenValue): Sequence[Char] = t match
           case OperatorValue(value) => seqFromList(value)
           case _ => emptySeq()
