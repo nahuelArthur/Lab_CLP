@@ -68,9 +68,23 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
       k >= 0 && sb.charAt(k) == '\n'
     }
 
-    // writes a single newline then indent for the next block 
+    // writes a single newline then indent for the next block
     def writeNewline(): Unit = {
       sb.append('\n')
+      sb.append("  " * indent)
+    }
+
+    // ensures the buffer ends with a blank line followed by the correct
+    // indent, so the next token starts on a line with an empty line above it.
+    def ensureBlankLine(): Unit = {
+      if (sb.isEmpty) return
+      // delete the possible trailing white spaces coming from the previous indent
+      while (sb.length > 0 && sb.charAt(sb.length - 1) == ' ') sb.deleteCharAt(sb.length - 1)
+      // count trailing newlines -> we need exactly 2
+      var nls = 0
+      var k = sb.length - 1
+      while (k >= 0 && sb.charAt(k) == '\n') { nls += 1; k -= 1 }
+      while (nls < 2) { sb.append('\n'); nls += 1 }
       sb.append("  " * indent)
     }
 
@@ -144,17 +158,27 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
           sb.append("}")
 
         case KeywordToken("case") =>
-          // every `case` starts on its own new line, correctly indented with the 
-          // previously pushed scope 
-          if (!endsOnFreshLine) writeNewline()
+          // two possibilities for the case token 
+          // -> case class or case pattern =>
+          var jc = i + 1
+          while (jc < toks.length && (toks(jc).isInstanceOf[SpaceToken] || toks(jc).isInstanceOf[CommentToken])) jc += 1
+          val isCaseClass = jc < toks.length && toks(jc) == KeywordToken("class")
+          if (isCaseClass) {
+            ensureBlankLine()
+          } else {
+            // match: just start on its own line at the current indent
+            if (!endsOnFreshLine) writeNewline()
+          }
           sb.append("case")
 
+        case KeywordToken("abstract") =>
+          // top-level def (always followed by class)
+          // single line def so no need to open a scope 
+          ensureBlankLine()
+          sb.append("abstract")
+
         case KeywordToken("def") =>
-          // blank line (/n/n) before def
-          if (!sb.endsWith("\n\n")) {
-            if (!endsOnFreshLine) writeNewline()
-            writeNewline()
-          }
+          ensureBlankLine()
           sb.append("def")
           // open a scope for the func body
           pushScope("def")
