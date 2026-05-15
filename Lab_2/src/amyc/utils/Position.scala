@@ -31,10 +31,29 @@ abstract class Position {
   def withoutFile: String
 }
 
-case class SourcePosition(file: File, line: Int, col: Int) extends Position {
+case class SourcePosition(
+    file: File, line: Int, col: Int
+    ) extends Position {
+
+
   override def toString: String = s"${file.getPath}:$line:$col"
   def withoutFile = s"$line:$col"
   val isDefined = true
+
+
+  /** Calcule la position de fin en "avançant" sur le texte du token */
+  def advanceBy(text: String): SourcePosition = {
+    text.foldLeft(this) { (pos, ch) =>
+      if (ch == '\n') pos.copy(line = pos.line + 1, col = 1)
+      else            pos.copy(col = pos.col + 1)
+    }
+  }
+
+  def toLSPStart: org.eclipse.lsp4j.Position =
+    new org.eclipse.lsp4j.Position(line - 1, col - 1)
+
+  def toLSPRange(endPos: SourcePosition): org.eclipse.lsp4j.Range =
+    new org.eclipse.lsp4j.Range(toLSPStart, endPos.toLSPStart)
 }
 
 case object NoPosition extends Position {
@@ -51,18 +70,33 @@ case object NoPosition extends Position {
 trait Positioned {
 
   protected var pos_ : Position = NoPosition
+  protected var endPos_ : Position = NoPosition 
 
   def hasPosition = pos_ != NoPosition
 
   def position = pos_
+  def endPosition = endPos_
 
-  def setPos(pos: Position): this.type = {
-    pos_ = pos
+  def setPos(pos: Position): this.type = { pos_ = pos; this }
+
+  def setPos(other: Positioned): this.type = { setPos(other.position)}
+
+  // Nouveau : attacher start + end en une fois
+  def setPosWithEnd(start: Position, end: Position): this.type = {
+    pos_    = start
+    endPos_ = end
     this
   }
 
-  def setPos(other: Positioned): this.type = {
-    setPos(other.position)
+  def toLSPRange: org.eclipse.lsp4j.Range = (pos_, endPos_) match {
+    case (s: SourcePosition, e: SourcePosition) =>
+      s.toLSPRange(e)
+    case (s: SourcePosition, _) =>
+      // Pas de endPos : range d'un seul caractère
+      s.toLSPRange(s.copy(col = s.col + 1))
+    case _ =>
+      val z = new org.eclipse.lsp4j.Position(0, 0)
+      new org.eclipse.lsp4j.Range(z, z)
   }
 
 }
