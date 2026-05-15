@@ -1,0 +1,27 @@
+package amyc.lsp
+import org.eclipse.lsp4j.*
+import org.eclipse.lsp4j.services.*
+import java.util.concurrent.CompletableFuture
+
+
+
+class AmyLanguageServer extends LanguageServer with LanguageClientAware {
+  private var client: LanguageClient = _
+  private val index  = new SymbolIndex()
+
+  override def connect(client: LanguageClient): Unit = this.client = client
+
+  override def getTextDocumentService = new AmyTextDocumentService(client, index)
+  override def getWorkspaceService    = new AmyWorkspaceService()
+
+  override def initialize(params: InitializeParams): CompletableFuture[InitializeResult] = {
+    val caps = new ServerCapabilities()
+    caps.setTextDocumentSync(TextDocumentSyncKind.Full)
+    caps.setHoverProvider(true)
+    caps.setDefinitionProvider(true)
+    CompletableFuture.completedFuture(new InitializeResult(caps))
+  }
+
+  override def shutdown() = CompletableFuture.completedFuture(null)
+  override def exit()     = ()
+}
