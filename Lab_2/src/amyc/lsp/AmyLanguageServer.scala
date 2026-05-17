@@ -17,6 +17,8 @@ class AmyLanguageServer extends LanguageServer with LanguageClientAware {
     caps.setTextDocumentSync(TextDocumentSyncKind.Full)
     caps.setHoverProvider(true)
     caps.setDefinitionProvider(true)
+    caps.setReferencesProvider(true)
+    caps.setDocumentSymbolProvider(true)
     CompletableFuture.completedFuture(new InitializeResult(caps))
   }
 

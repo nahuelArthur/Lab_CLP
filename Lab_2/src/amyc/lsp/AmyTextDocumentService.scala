@@ -39,7 +39,7 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
       val d = new Diagnostic()
       d.setRange(toLspRange(err.position))
       d.setMessage(err.message)
-      d.setSeverity(DiagnosticSeverity.Error)
+      d.setSeverity(err.severity)
       d
     }.asJava
     client.publishDiagnostics(new PublishDiagnosticsParams(uri, diags))
