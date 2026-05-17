@@ -3,8 +3,6 @@ import org.eclipse.lsp4j.*
 import org.eclipse.lsp4j.services.*
 import java.util.concurrent.CompletableFuture
 
-
-
 class AmyLanguageServer extends LanguageServer with LanguageClientAware {
   private var client: LanguageClient = _
   private val index  = new SymbolIndex()
@@ -12,7 +10,7 @@ class AmyLanguageServer extends LanguageServer with LanguageClientAware {
   override def connect(client: LanguageClient): Unit = this.client = client
 
   override def getTextDocumentService = new AmyTextDocumentService(client, index)
-  override def getWorkspaceService    = new AmyWorkspaceService()
+  override def getWorkspaceService    = new AmyWorkspaceService() //Doesn't exist yet 
 
   override def initialize(params: InitializeParams): CompletableFuture[InitializeResult] = {
     val caps = new ServerCapabilities()

@@ -1,5 +1,6 @@
 package amyc.lsp
 import org.eclipse.lsp4j.*
+import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.eclipse.lsp4j.services.*
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
@@ -9,7 +10,10 @@ import org.eclipse.lsp4j.DefinitionParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.services.LanguageClient
 import java.util.concurrent.CompletableFuture
+import scala.jdk.CollectionConverters.*
+import java.util.{List => JList}
 
+//AmyCompiler, AmyError dont exist yet
 class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
     extends TextDocumentService {
 
@@ -33,12 +37,22 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
   private def publishDiagnostics(uri: String, errors: List[AmyError]): Unit = {
     val diags = errors.map { err =>
       val d = new Diagnostic()
-      d.setRange(err.position.toLSPRange)   // ← vos ranges de tokens !
+      d.setRange(toLspRange(err.position))
       d.setMessage(err.message)
       d.setSeverity(DiagnosticSeverity.Error)
       d
     }.asJava
     client.publishDiagnostics(new PublishDiagnosticsParams(uri, diags))
+  }
+
+  private def toLspRange(pos: amyc.utils.Position): Range = pos match {
+    case sp: amyc.utils.SourcePosition =>
+      val start = sp.toLSPStart
+      val end = new Position(start.getLine, start.getCharacter + 1)
+      new Range(start, end)
+    case _ =>
+      val z = new Position(0, 0)
+      new Range(z, z)
   }
 
 
@@ -53,19 +67,23 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
     }
   }
 
-override def definition(params: DefinitionParams)
-    : CompletableFuture[util.List[? <: Location]] =
-  CompletableFuture.supplyAsync { () =>
-    index.lookup(params.getTextDocument.getUri, params.getPosition) match {
-      case Some(entry) =>
-        val loc = new Location(
-          entry.definedAt.file.toURI.toString,
-          entry.definedAt.toLSPRange(entry.definedAt.copy(col = entry.definedAt.col + 1))
-        )
-        util.List.of(loc)
-      case None => util.List.of()
+  override def definition(params: DefinitionParams)
+      : CompletableFuture[Either[JList[? <: Location], JList[? <: LocationLink]]] =
+    CompletableFuture.supplyAsync { () =>
+      index.lookup(params.getTextDocument.getUri, params.getPosition) match {
+        case Some(entry) =>
+          val loc = new Location(
+            entry.definedAt.file.toURI.toString,
+            entry.definedAt.toLSPRange(entry.definedAt.copy(col = entry.definedAt.col + 1))
+          )
+          Either.forLeft(JList.of(loc))
+        case None => Either.forLeft(JList.of())
+      }
     }
-  }
+
+  override def didClose(params: DidCloseTextDocumentParams): Unit = ()
+
+  override def didSave(params: DidSaveTextDocumentParams): Unit = ()
 }
 
 

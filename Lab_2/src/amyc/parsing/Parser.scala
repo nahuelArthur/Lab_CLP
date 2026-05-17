@@ -29,20 +29,31 @@ object Parser extends Pipeline[Iterator[Token], Program]
   implicit def delimiter(string: String): Syntax[Token] = elem(DelimiterKind(string))
 
   // An entire program (the starting rule for any Amy file).
-  lazy val program: Syntax[Program] = many1(many1(module) ~<~ eof).map(ms => Program(ms.flatten.toList).setPos(ms.head.head))
-
-  // A module (i.e., a collection of definitions and an initializer expression)
-  lazy val module: Syntax[ModuleDef] = (kw("object") ~ identifier ~ many(definition) ~ opt(expr) ~ kw("end") ~ identifier).map {
-    case obj ~ id ~ defs ~ body ~ _ ~ id1 => 
-      if id == id1 then 
-        ModuleDef(id, defs.toList, body).setPos(obj)
-      else 
-        throw new AmycFatalError("Begin and end module names do not match: " + id + " and " + id1)
+  lazy val program: Syntax[Program] = many1(many1(module) ~<~ eof).map { ms =>
+    val modules = ms.flatten.toList
+    Program(modules).setPosWithEnd(modules.head.position, modules.last.endPosition)
   }
+
+    // A module (i.e., a collection of definitions and an initializer expression)
+    lazy val module: Syntax[ModuleDef] =
+      (kw("object") ~ identifierToken ~ many(definition) ~ opt(expr) ~ kw("end") ~ identifierToken).map {
+        case obj ~ idTok ~ defs ~ body ~ _ ~ id1Tok =>
+          val id = idTok.name
+          val id1 = id1Tok.name
+          if id == id1 then
+            ModuleDef(id, defs.toList, body).setPosWithEnd(obj.position, id1Tok.endPosition)
+          else
+            throw new AmycFatalError("Begin and end module names do not match: " + id + " and " + id1)
+      }
 
   // An identifier.
   val identifier: Syntax[String] = accept(IdentifierKind) {
     case IdentifierToken(name) => name
+  }
+
+  // An identifier token (keeps position information).
+  val identifierToken: Syntax[IdentifierToken] = accept(IdentifierKind) {
+    case id @ IdentifierToken(_) => id
   }
 
   // An identifier along with its position.
@@ -57,36 +68,41 @@ object Parser extends Pipeline[Iterator[Token], Program]
 
   // GOOD
   // FunDef ::= def Id ( Params ) : Type :=  Expr end Id
-  lazy val functionDefinition: Syntax[ClassOrFunDef] = 
-    (kw("def") ~ identifier ~ "(" ~ parameters ~ ")" ~ ":" ~ typeTree ~ ":=" ~ expr ~ kw("end") ~ identifier).map {
-      case kw ~ funcName ~ _ ~ funcParameters ~ _ ~ _ ~ returnType ~ _ ~ funcBody ~ _ ~ identAfterEnd =>
-         if (funcName == identAfterEnd) then
-            FunDef(funcName, funcParameters, returnType, funcBody).setPos(kw)
-         else 
-            throw new AmycFatalError("Begin and end func names do not match: " + funcName + " and " + identAfterEnd)
+  lazy val functionDefinition: Syntax[ClassOrFunDef] =
+    (kw("def") ~ identifierToken ~ "(" ~ parameters ~ ")" ~ ":" ~ typeTree ~ ":=" ~ expr ~ kw("end") ~ identifierToken).map {
+      case kw ~ funcNameTok ~ _ ~ funcParameters ~ _ ~ _ ~ returnType ~ _ ~ funcBody ~ _ ~ identAfterEndTok =>
+        val funcName = funcNameTok.name
+        val identAfterEnd = identAfterEndTok.name
+        if (funcName == identAfterEnd) then
+          FunDef(funcName, funcParameters, returnType, funcBody)
+            .setPosWithEnd(kw.position, identAfterEndTok.endPosition)
+        else
+          throw new AmycFatalError("Begin and end func names do not match: " + funcName + " and " + identAfterEnd)
     }
 
   // AbstractClassDef ::= abstract class Id
-  lazy val abstractClassDefinition: Syntax[ClassOrFunDef] = 
-    (kw("abstract") ~ kw("class") ~ identifier).map {
-      case kw ~ _ ~ id => 
-        AbstractClassDef(id).setPos(kw)
+  lazy val abstractClassDefinition: Syntax[ClassOrFunDef] =
+    (kw("abstract") ~ kw("class") ~ identifierToken).map {
+      case kw ~ _ ~ idTok =>
+        AbstractClassDef(idTok.name).setPosWithEnd(kw.position, idTok.endPosition)
     }
 
   // CaseClassDef ::= case class Id ( Params ) extends Id
-  lazy val caseClassDefinition: Syntax[ClassOrFunDef] = 
-    (kw("case") ~ kw("class") ~ identifier ~ "(" ~ parameters ~ ")" ~ kw("extends") ~ identifier).map {
-      case kw ~ _ ~ id ~_ ~ parameters ~ _ ~ _ ~ parent => 
-        CaseClassDef(id, parameters.map(_.tt).toList, parent).setPos(kw)
+  lazy val caseClassDefinition: Syntax[ClassOrFunDef] =
+    (kw("case") ~ kw("class") ~ identifierToken ~ "(" ~ parameters ~ ")" ~ kw("extends") ~ identifierToken).map {
+      case kw ~ _ ~ idTok ~ _ ~ parameters ~ _ ~ _ ~ parentTok =>
+        CaseClassDef(idTok.name, parameters.map(_.tt).toList, parentTok.name)
+          .setPosWithEnd(kw.position, parentTok.endPosition)
     }
 
   // A list of parameter definitions.
   lazy val parameters: Syntax[List[ParamDef]] = repsep(parameter, ",").map(_.toList)
 
   // A parameter definition, i.e., an identifier along with the expected type.
-  lazy val parameter: Syntax[ParamDef] = 
-   (identifier ~ ":" ~ typeTree).map {
-      case identifier ~ _ ~ typeTree => ParamDef(identifier, typeTree).setPos(typeTree)
+  lazy val parameter: Syntax[ParamDef] =
+    (identifierToken ~ ":" ~ typeTree).map {
+      case idTok ~ _ ~ typeTree =>
+        ParamDef(idTok.name, typeTree).setPosWithEnd(idTok.position, typeTree.endPosition)
     }
 
   // A type expression.
@@ -94,38 +110,40 @@ object Parser extends Pipeline[Iterator[Token], Program]
 
   // A built-in type (such as `Int`).
   val primitiveType: Syntax[TypeTree] = (accept(PrimTypeKind) {
-    case tk@PrimTypeToken(name) => TypeTree(name match {
-      case "Unit" => UnitType
-      case "Boolean" => BooleanType
-      case "Int" => IntType
-      case "String" => StringType
-      case _ => throw new AmycFatalError("Unexpected primitive type name: " + name)
-    }).setPos(tk)
-  } ~ opt("(" ~ literal ~ ")")).map { 
-    case (prim@TypeTree(IntType)) ~ Some(_ ~ IntLiteral(32) ~ _) => prim
-    case TypeTree(IntType) ~ Some(_ ~ IntLiteral(width) ~ _) => 
+    case tk @ PrimTypeToken(name) =>
+      TypeTree(name match {
+        case "Unit" => UnitType
+        case "Boolean" => BooleanType
+        case "Int" => IntType
+        case "String" => StringType
+        case _ => throw new AmycFatalError("Unexpected primitive type name: " + name)
+      }).setPosWithEnd(tk.position, tk.endPosition)
+  } ~ opt("(" ~ literal ~ ")")).map {
+    case (prim @ TypeTree(IntType)) ~ Some(_ ~ IntLiteral(32) ~ rpar) =>
+      prim.setPosWithEnd(prim.position, rpar.endPosition)
+    case TypeTree(IntType) ~ Some(_ ~ IntLiteral(width) ~ _) =>
       throw new AmycFatalError("Int type can only be used with a width of 32 bits, found : " + width)
-    case TypeTree(IntType) ~ Some(_ ~ lit ~ _) =>
+    case TypeTree(IntType) ~ Some(_ ~ _ ~ _) =>
       throw new AmycFatalError("Int type should have an integer width (only 32 bits is supported)")
-    case TypeTree(IntType) ~ None => 
+    case TypeTree(IntType) ~ None =>
       throw new AmycFatalError("Int type should have a specific width (only 32 bits is supported)")
-    case prim ~ Some(_) => 
+    case prim ~ Some(_ ~ _ ~ _) =>
       throw new AmycFatalError("Only Int type can have a specific width")
     case prim ~ None => prim
   }
 
   // A user-defined type (such as `List`).
   // TODO : ajouter setPos mais jsp vrmt comment
-  lazy val identifierType: Syntax[TypeTree] = 
+  lazy val identifierType: Syntax[TypeTree] =
     // `[ Id . ]? Id`
-    (identifier ~ opt("." ~ identifier)).map {
-      // module name can be something like Std.String
-        case moduleName ~ Some(_ ~ className) =>
-          TypeTree(ClassType(QualifiedName(Some(moduleName), className)))
+    (identifierToken ~ opt("." ~ identifierToken)).map {
+      case moduleTok ~ Some(_ ~ classTok) =>
+        TypeTree(ClassType(QualifiedName(Some(moduleTok.name), classTok.name)))
+          .setPosWithEnd(moduleTok.position, classTok.endPosition)
 
-        // Only the class name like List 
-        case name ~ None =>
-          TypeTree(ClassType(QualifiedName(None, name)))
+      case nameTok ~ None =>
+        TypeTree(ClassType(QualifiedName(None, nameTok.name)))
+          .setPosWithEnd(nameTok.position, nameTok.endPosition)
     }
 
   // An expression.
@@ -136,32 +154,35 @@ object Parser extends Pipeline[Iterator[Token], Program]
   
   // val n : T1 = e1 ; e2 : T2
   lazy val letExpr: Syntax[Expr] =
-    (kw("val") ~ identifier ~ ":" ~ typeTree ~ "=" ~ matchableExpr ~ ";" ~ expr).map {
-      case kw ~ id ~ _ ~ tp ~ _ ~ value ~ _ ~ body =>
-        Let(ParamDef(id, tp).setPos(kw), value, body).setPos(kw)
+    (kw("val") ~ identifierToken ~ ":" ~ typeTree ~ "=" ~ matchableExpr ~ ";" ~ expr).map {
+      case kw ~ idTok ~ _ ~ tp ~ _ ~ value ~ _ ~ body =>
+        val param = ParamDef(idTok.name, tp).setPosWithEnd(idTok.position, tp.endPosition)
+        Let(param, value, body).setPosWithEnd(kw.position, body.endPosition)
     }
 
   // not a let/val binding
   lazy val nonLetExpr: Syntax[Expr] =
     (matchableExpr ~ opt(";" ~ expr)).map {
       case e ~ None => e
-      case e ~ Some(_ ~ e2) => Sequence(e, e2).setPos(e)
+      case e ~ Some(_ ~ e2) => Sequence(e, e2).setPosWithEnd(e.position, e2.endPosition)
     }
 
 
   // expr match { case p1 => e1  case p2 => e2 }
   // or expr match { ... } match { ... } match { ... }
   lazy val matchableExpr: Syntax[Expr] =
-    // parse zero or more match {...} blocks and at least one case block for each of them 
+    // parse zero or more match {...} blocks and at least one case block for each of them
     (matchScrutinee ~ many(kw("match") ~ "{" ~ many1(matchCase) ~ "}")).map {
       case base ~ matchCases =>
-        // how it basically works : 
-          // For:  a match { c1 } match { c2 }
-          // Step 0: acc = a
-          // Step 1: acc = Match(a,  [c1])
-          // Step 2: acc = Match(Match(a, [c1]), [c2])
+        // how it basically works :
+        // For:  a match { c1 } match { c2 }
+        // Step 0: acc = a
+        // Step 1: acc = Match(a,  [c1])
+        // Step 2: acc = Match(Match(a, [c1]), [c2])
         matchCases.foldLeft(base) {
-          case (scrut, _ ~ _ ~ cases ~ _) => Match(scrut, cases.toList).setPos(scrut)
+          case (scrut, _ ~ _ ~ cases ~ _) =>
+            val endPos = cases.last.endPosition
+            Match(scrut, cases.toList).setPosWithEnd(scrut.position, endPos)
         }
     }
 
@@ -172,8 +193,8 @@ object Parser extends Pipeline[Iterator[Token], Program]
   // if ( cond ) then thenn else elze end if
   lazy val iteExpr: Syntax[Expr] =
     (kw("if") ~ "(" ~ expr ~ ")" ~ kw("then") ~ expr ~ kw("else") ~ expr ~ kw("end") ~ kw("if")).map {
-      case kw ~ _ ~ cond ~ _ ~ _ ~ thenn ~ _ ~ elze ~ _ ~ _ =>
-        Ite(cond, thenn, elze).setPos(kw)
+      case kw ~ _ ~ cond ~ _ ~ _ ~ thenn ~ _ ~ elze ~ _ ~ endIf =>
+        Ite(cond, thenn, elze).setPosWithEnd(kw.position, endIf.endPosition)
     }
 
   lazy val binOps = operators(simpleExpr)(
@@ -185,17 +206,17 @@ object Parser extends Pipeline[Iterator[Token], Program]
     op("&&") `is` LeftAssociative,
     op("||") `is` LeftAssociative
   ) {
-    case (lhs, OperatorToken("*"),  rhs) => Times(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("/"),  rhs) => Div(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("%"),  rhs) => Mod(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("+"),  rhs) => Plus(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("-"),  rhs) => Minus(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("++"), rhs) => Concat(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("<"),  rhs) => LessThan(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("<="), rhs) => LessEquals(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("=="), rhs) => Equals(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("&&"), rhs) => And(lhs, rhs).setPos(lhs)
-    case (lhs, OperatorToken("||"), rhs) => Or(lhs, rhs).setPos(lhs)
+    case (lhs, OperatorToken("*"),  rhs) => Times(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("/"),  rhs) => Div(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("%"),  rhs) => Mod(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("+"),  rhs) => Plus(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("-"),  rhs) => Minus(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("++"), rhs) => Concat(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("<"),  rhs) => LessThan(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("<="), rhs) => LessEquals(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("=="), rhs) => Equals(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("&&"), rhs) => And(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
+    case (lhs, OperatorToken("||"), rhs) => Or(lhs, rhs).setPosWithEnd(lhs.position, rhs.endPosition)
     case _ => throw new AmycFatalError("Unknown binary operator")
   }
 
@@ -203,14 +224,15 @@ object Parser extends Pipeline[Iterator[Token], Program]
   // A literal expression.
   lazy val literal: Syntax[Literal[?]] =
     accept(LiteralKind) {
-      case IntLitToken(value)    => IntLiteral(value)
-      case BoolLitToken(value)   => BooleanLiteral(value)
-      case StringLitToken(value) => StringLiteral(value)
-    } 
+      case tk @ IntLitToken(value) => IntLiteral(value).setPosWithEnd(tk.position, tk.endPosition)
+      case tk @ BoolLitToken(value) => BooleanLiteral(value).setPosWithEnd(tk.position, tk.endPosition)
+      case tk @ StringLitToken(value) => StringLiteral(value).setPosWithEnd(tk.position, tk.endPosition)
+    }
 
   lazy val matchCase: Syntax[MatchCase] =
     (kw("case") ~ pattern ~ "=>" ~ expr).map {
-      case kw ~ pat ~ _ ~ body => MatchCase(pat, body).setPos(kw)
+      case kw ~ pat ~ _ ~ body =>
+        MatchCase(pat, body).setPosWithEnd(kw.position, body.endPosition)
     }
 
   // A pattern as part of a match case.
@@ -220,42 +242,59 @@ object Parser extends Pipeline[Iterator[Token], Program]
 
   // A literal pattern (int, bool, or string literal)
   lazy val literalPattern: Syntax[Pattern] =
-    literal.map(lit => LiteralPattern(lit))
+    literal.map { lit =>
+      LiteralPattern(lit).setPosWithEnd(lit.position, lit.endPosition)
+    }
 
   // () as a unit literal pattern
   lazy val unitPattern: Syntax[Pattern] =
-    ("(" ~ ")").map { case _ ~ _ => LiteralPattern(UnitLiteral()) }
+    ("(" ~ ")").map { case lpar ~ rpar =>
+      val lit = UnitLiteral().setPosWithEnd(lpar.position, rpar.endPosition)
+      LiteralPattern(lit).setPosWithEnd(lit.position, lit.endPosition)
+    }
 
   // _ keyword 
   lazy val wildcardPattern: Syntax[Pattern] =
-    kw("_").map(_ => WildcardPattern())
+    kw("_").map { kwTok =>
+      WildcardPattern().setPosWithEnd(kwTok.position, kwTok.endPosition)
+    }
 
   // handles any pattern starting with an identifier e.g. x, List, List.Cons ...
   lazy val identOrConstructorPattern: Syntax[Pattern] =
-    (identifier ~ opt("." ~ identifier) ~ opt("(" ~ repsep(pattern, ",") ~ ")")).map {
+    (identifierToken ~ opt("." ~ identifierToken) ~ opt("(" ~ repsep(pattern, ",") ~ ")")).map {
       // e.g. List.Cons(...)
-      case name ~ Some(_ ~ qualName) ~ Some(_ ~ args ~ _) =>
-        CaseClassPattern(QualifiedName(Some(name), qualName), args.toList)
+      case nameTok ~ Some(_ ~ qualTok) ~ Some(_ ~ args ~ rpar) =>
+        CaseClassPattern(QualifiedName(Some(nameTok.name), qualTok.name), args.toList)
+          .setPosWithEnd(nameTok.position, rpar.endPosition)
       // e.g. List.Cons -> returns an error bcs it lacks parenthesis and args
       case _ ~ Some(_) ~ None =>
         throw new AmycFatalError("Expected argument list after qualified constructor name")
       // module not specified -> e.g. Cons(...)
-      case name ~ None ~ Some(_ ~ args ~ _) =>
-        CaseClassPattern(QualifiedName(None, name), args.toList)
+      case nameTok ~ None ~ Some(_ ~ args ~ rpar) =>
+        CaseClassPattern(QualifiedName(None, nameTok.name), args.toList)
+          .setPosWithEnd(nameTok.position, rpar.endPosition)
       // just an identifier e.g. x
-      case name ~ None ~ None =>
-        IdPattern(name)
+      case nameTok ~ None ~ None =>
+        IdPattern(nameTok.name).setPosWithEnd(nameTok.position, nameTok.endPosition)
     }
   
   lazy val parenThing: Syntax[Expr] =
-  (delimiter("(") ~ (
-     delimiter(")").map(_ => UnitLiteral()) |
-     (expr ~ delimiter(")")).map { case e ~ _ => e }
-  )).map { case lpar ~ e => e.setPos(lpar) }
+    (delimiter("(") ~ (
+      delimiter(")").map { rpar => Left(rpar) } |
+      (expr ~ delimiter(")")).map { case e ~ rpar => Right((e, rpar)) }
+    )).map {
+      case lpar ~ res =>
+        res match
+          case Left(rpar) =>
+            UnitLiteral().setPosWithEnd(lpar.position, rpar.endPosition)
+          case Right((e, rpar)) =>
+            e.setPosWithEnd(lpar.position, rpar.endPosition)
+    }
 
   lazy val errorExpr: Syntax[Expr] =
     (kw("error") ~ "(" ~ expr ~ ")").map {
-      case kw ~ _ ~ msg ~ _ => Error(msg).setPos(kw)
+      case kw ~ _ ~ msg ~ rpar =>
+        Error(msg).setPosWithEnd(kw.position, rpar.endPosition)
     }
 
   lazy val atomExpr: Syntax[Expr] =
@@ -265,28 +304,29 @@ object Parser extends Pipeline[Iterator[Token], Program]
     parenThing
 
   lazy val simpleExpr: Syntax[Expr] = recursive {
-    (op("-") ~ atomExpr).map { case tk ~ e => Neg(e).setPos(tk) } |
-    (op("!") ~ atomExpr).map { case tk ~ e => Not(e).setPos(tk) } |
+    (op("-") ~ atomExpr).map { case tk ~ e => Neg(e).setPosWithEnd(tk.position, e.endPosition) } |
+    (op("!") ~ atomExpr).map { case tk ~ e => Not(e).setPosWithEnd(tk.position, e.endPosition) } |
     atomExpr
   }
 
   lazy val variableOrCall: Syntax[Expr] =
     // LL(1) version: factor the Identifier prefix, then decide based on next token.
     // Supports: x, f(...), M.f(...). Rejects: x.y (without an argument list).
-    (identifier ~ opt("." ~ identifier) ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
-      case first ~ maybeDotName ~ maybeArgs =>
+    (identifierToken ~ opt("." ~ identifierToken) ~ opt("(" ~ repsep(expr, ",") ~ ")")).map {
+      case firstTok ~ maybeDotName ~ maybeArgs =>
         val qname = maybeDotName match
-          case Some(_ ~ name) => QualifiedName(Some(first), name)
-          case None           => QualifiedName(None, first)
+          case Some(_ ~ nameTok) => QualifiedName(Some(firstTok.name), nameTok.name)
+          case None              => QualifiedName(None, firstTok.name)
 
         maybeArgs match
-          case Some(_ ~ args ~ _) => Call(qname, args.toList)
+          case Some(_ ~ args ~ rpar) =>
+            Call(qname, args.toList).setPosWithEnd(firstTok.position, rpar.endPosition)
           case None =>
             qname.module match
               case Some(mod) =>
                 throw new AmycFatalError(s"Qualified name '${mod}.${qname.name}' must be called with an argument list")
               case None =>
-                Variable(first)
+                Variable(firstTok.name).setPosWithEnd(firstTok.position, firstTok.endPosition)
     }
     
   // Ensures the grammar is in LL(1)

@@ -388,12 +388,16 @@ object AmyLexer extends Pipeline[List[File], Iterator[Token]] {
           case None => ()
         }
       })
-      if !suffix.isEmpty then
-        val errorPos = SourcePosition(file, nextPos.line, (input.size - suffix.size + 1).toInt)
-        currentFileTokens.append(ErrorToken(s"Unrecognized token starting with: '${suffix.efficientList.mkString("").take(10)}'").setPos(errorPos))
-        nextPos = ZipLexUtils.nextPosition(nextPos, suffix)
-      end if
-      currentFileTokens.append(Tokens.EOFToken().setPos(nextPos))
+            if !suffix.isEmpty then
+                val errorPos = SourcePosition(file, nextPos.line, (input.size - suffix.size + 1).toInt)
+                val errorEnd = ZipLexUtils.nextPosition(nextPos, suffix)
+                currentFileTokens.append(
+                    ErrorToken(s"Unrecognized token starting with: '${suffix.efficientList.mkString("").take(10)}'")
+                        .setPosWithEnd(errorPos, errorEnd)
+                )
+                nextPos = errorEnd
+            end if
+            currentFileTokens.append(Tokens.EOFToken().setPosWithEnd(nextPos, nextPos))
     
       resTokens ++= (currentFileTokens.map {
         case token@ErrorToken(msg) =>

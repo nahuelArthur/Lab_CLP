@@ -4,6 +4,8 @@ import ast._
 import utils._
 import parsing._
 import analyzer._
+import lsp.AmyLanguageServer
+import org.eclipse.lsp4j.launch.LSPLauncher
 
 import java.io.File
 
@@ -19,6 +21,7 @@ object Main extends MainHelpers {
       case "--format"      => ctx = ctx.copy(format = true)
       case "--format-in-place" => ctx = ctx.copy(format = true, formatInPlace = true)
       case "--help"        => ctx = ctx.copy(help = true)
+      case "--lsp"         => ctx = ctx.copy(lsp = true)
       case file            => ctx = ctx.copy(files = ctx.files :+ file)
     }
     ctx
@@ -44,10 +47,15 @@ object Main extends MainHelpers {
           |  --format         Pretty-print the input file to stdout
           |  --format-in-place  Pretty-print and overwrite the input file
           |  --help           Print this message
+          |  --lsp            Start the language server (stdio)
         """.stripMargin
       }
       println(helpMsg)
       sys.exit(0)
+    }
+    if (ctx.lsp) {
+      startLspServer()
+      return
     }
     val pipeline =
       if (ctx.format) AmyLexer.andThen(Formatter)
@@ -78,6 +86,13 @@ object Main extends MainHelpers {
       case AmycFatalError(_) =>
         sys.exit(1)
     }
+  }
+
+  private def startLspServer(): Unit = {
+    val server = new AmyLanguageServer()
+    val launcher = LSPLauncher.createServerLauncher(server, System.in, System.out)
+    server.connect(launcher.getRemoteProxy)
+    launcher.startListening().get()
   }
 }
 

@@ -11,5 +11,6 @@ case class Context(
   typeCheck: Boolean = false,
   format: Boolean = false,
   formatInPlace: Boolean = false,
-  help: Boolean = false
+  help: Boolean = false,
+  lsp: Boolean = false
 )

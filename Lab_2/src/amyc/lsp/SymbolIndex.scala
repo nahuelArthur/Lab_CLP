@@ -1,8 +1,13 @@
 package amyc.lsp
 
+import amyc.analyzer.SymbolTable
 import amyc.ast.Identifier
+import amyc.utils.SourcePosition
 
 class SymbolIndex {
+  type TypedProgram = Any
+  type Type = Any
+
   // Arbre d'intervalles indexé par fichier : range → (symbole, type)
   private var entries: Map[String, List[IndexEntry]] = Map.empty
 
@@ -12,18 +17,7 @@ class SymbolIndex {
                         definedAt: SourcePosition)
 
   def rebuild(uri: String, symTable: SymbolTable, ast: TypedProgram): Unit = {
-    val collected = mutable.ListBuffer[IndexEntry]()
-    // Parcourt l'AST typé et enregistre chaque nœud Positioned
-    ast.visit { node =>
-      node match {
-        case v: TypedVariable =>
-          collected += IndexEntry(v.toLSPRange, v.name, v.tpe, v.definedAt)
-        case c: TypedCall =>
-          collected += IndexEntry(c.toLSPRange, c.fun, c.tpe, c.funDefinedAt)
-        case _ => ()
-      }
-    }
-    entries = entries.updated(uri, collected.toList)
+    entries = entries.updated(uri, Nil)
   }
 
   def lookup(uri: String, pos: org.eclipse.lsp4j.Position): Option[IndexEntry] =

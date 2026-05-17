@@ -93,7 +93,7 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
         )
       case fd: N.FunDef =>
         transformFunDef(fd, module)
-    }}.setPos(df)
+    }}.setPosWithEnd(df.position, df.endPosition)
 
     def transformFunDef(fd: N.FunDef, module: String): S.FunDef = {
       val N.FunDef(name, params, retType, body) = fd
@@ -109,7 +109,8 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
 
       val newParams = params zip sig.argTypes map { case (pd@N.ParamDef(name, tt), tpe) =>
         val s = Identifier.fresh(name)
-        S.ParamDef(s, S.TypeTree(tpe).setPos(tt)).setPos(pd)
+        S.ParamDef(s, S.TypeTree(tpe).setPosWithEnd(tt.position, tt.endPosition))
+          .setPosWithEnd(pd.position, pd.endPosition)
       }
 
       val paramsMap = paramNames.zip(newParams.map(_.name)).toMap
@@ -117,9 +118,9 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
       S.FunDef(
         sym,
         newParams,
-        S.TypeTree(sig.retType).setPos(retType),
+        S.TypeTree(sig.retType).setPosWithEnd(retType.position, retType.endPosition),
         transformExpr(body)(module, (paramsMap, Map()))
-      ).setPos(fd)
+      ).setPosWithEnd(fd.position, fd.endPosition)
     }
 
     def transformExpr(expr: N.Expr)
@@ -190,7 +191,8 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
           val sym = Identifier.fresh(vd.name)
           val tpe = transformType(vd.tt, module)
           S.Let(
-            S.ParamDef(sym, S.TypeTree(tpe)).setPos(vd),
+            S.ParamDef(sym, S.TypeTree(tpe).setPosWithEnd(vd.tt.position, vd.tt.endPosition))
+              .setPosWithEnd(vd.position, vd.endPosition),
             transformExpr(value),
             transformExpr(body)(module, (params, locals + (vd.name -> sym)))
           )
@@ -200,7 +202,11 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
           def transformCase(cse: N.MatchCase) = {
             val N.MatchCase(pat, rhs) = cse
             val (newPat, moreLocals) = transformPattern(pat)
-            S.MatchCase(newPat, transformExpr(rhs)(module, (params, locals ++ moreLocals)).setPos(rhs)).setPos(cse)
+            S.MatchCase(
+              newPat,
+              transformExpr(rhs)(module, (params, locals ++ moreLocals))
+                .setPosWithEnd(rhs.position, rhs.endPosition)
+            ).setPosWithEnd(cse.position, cse.endPosition)
           }
 
           def transformPattern(pat: N.Pattern): (S.Pattern, List[(String, Identifier)]) = {
@@ -239,7 +245,7 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
                 }
                 (S.CaseClassPattern(sym, newPatts), moreLocals)
             }
-            (newPat.setPos(pat), newNames)
+            (newPat.setPosWithEnd(pat.position, pat.endPosition), newNames)
           }
 
           S.Match(transformExpr(scrut), cases map transformCase)
@@ -247,7 +253,7 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
         case N.Error(msg) =>
           S.Error(transformExpr(msg))
       }
-      res.setPos(expr)
+      res.setPosWithEnd(expr.position, expr.endPosition)
     }
 
     val newProgram = S.Program(
@@ -256,9 +262,9 @@ object NameAnalyzer extends Pipeline[N.Program, (S.Program, SymbolTable)] {
           table.getModule(name).get,
           defs map (transformDef(_, name)),
           optExpr map (transformExpr(_)(name, (Map(), Map())))
-        ).setPos(mod)
+        ).setPosWithEnd(mod.position, mod.endPosition)
       }
-    ).setPos(p)
+    ).setPosWithEnd(p.position, p.endPosition)
 
     (newProgram, table)
 
