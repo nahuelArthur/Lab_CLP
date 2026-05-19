@@ -4,6 +4,7 @@ import amyc.analyzer.{NameAnalyzer, SymbolTable, TypeChecker}
 import amyc.parsing.{AmyLexer, Parser, TokenFilter}
 import amyc.parsing.Tokens.ErrorToken
 import amyc.utils.{Context, NoPosition, SourcePosition, ZipLexUtils}
+import amyc.utils.ZipLexUtils.*
 import amyc.utils.RegexUtils.*
 import java.io.File
 import scala.collection.mutable.ArrayBuffer

@@ -1,0 +1,10 @@
+object    Ugly
+def   double(  x:Int(32)  ):Int(32):=x  *   2 end double
+def add(a:Int(32),b:Int(32)):Int(32):=
+a+b
+end add
+def fact(i:Int(32)):Int(32):=
+if(i<2)then 1 else val r:Int(32)=fact(i-1);i*r end if
+end fact
+Std.printString("result = "++Std.intToString(add(double(3),fact(4))))
+end Ugly
