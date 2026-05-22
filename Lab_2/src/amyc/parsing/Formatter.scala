@@ -65,6 +65,8 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
     // returns true if the buffer ends with a '\n' followed only by spaces
     // -> after skipping spaces, return true if we landed on a \n (and the buffer wasn't empty
     def endsOnFreshLine: Boolean = {
+      // an empty buffer counts as a fresh line: nothing to put a space before
+      if (sb.isEmpty) return true
       var k = sb.length - 1
       while (k >= 0 && sb.charAt(k) == ' ') k -= 1
       k >= 0 && sb.charAt(k) == '\n'
@@ -72,6 +74,9 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
 
     // writes a single newline then indent for the next block
     def writeNewline(): Unit = {
+      // strip any trailing spaces (e.g. from an operator's auto-trail) so
+      // we don't leave " \n" sequences in the output
+      while (sb.length > 0 && sb.charAt(sb.length - 1) == ' ') sb.deleteCharAt(sb.length - 1)
       sb.append('\n')
       sb.append("  " * indent)
     }
@@ -214,8 +219,10 @@ object Formatter extends Pipeline[Iterator[Token], Unit] {
           if (needSpace) sb.append(' ')
           sb.append(text)
 
-          // we need a space after writing +, -, etc 
+          // we need a space after writing +, -, etc — but not for tokens
+          // that have an explicit no-space-after rule (e.g. `!`)
           tok match {
+            case _ if noSpaceAfter(tok) => ()
             case OperatorToken(_) | DelimiterToken(",") => sb.append(' ')
             case _ => ()
           }
