@@ -1,0 +1,5 @@
+**/tsconfig.json
+src/**
+.vscode/**
+node_modules/**
+out/**/*.map
