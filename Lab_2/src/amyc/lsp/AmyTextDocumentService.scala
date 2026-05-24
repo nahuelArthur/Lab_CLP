@@ -7,6 +7,7 @@ import org.eclipse.lsp4j.DidChangeTextDocumentParams
 import java.io.File
 import java.net.URI
 import org.eclipse.lsp4j.DefinitionParams
+import org.eclipse.lsp4j.ReferenceParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.services.LanguageClient
 import java.util.concurrent.CompletableFuture
@@ -81,9 +82,27 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
       }
     }
 
+  override def references(params: ReferenceParams): CompletableFuture[JList[? <: Location]] =
+    CompletableFuture.supplyAsync { () =>
+      index.lookup(params.getTextDocument.getUri, params.getPosition) match {
+        case Some(entry) =>
+          val locations = index
+            .references(entry.symbol)
+            .filter(entry => params.getContext.isIncludeDeclaration || !isDefinitionEntry(entry))
+            .map(entry => new Location(entry.definedAt.file.toURI.toString, entry.range))
+          locations.asJava
+        case None => JList.of()
+      }
+    }
+
   override def didClose(params: DidCloseTextDocumentParams): Unit = ()
 
   override def didSave(params: DidSaveTextDocumentParams): Unit = ()
+
+  private def isDefinitionEntry(entry: SymbolIndex#IndexEntry): Boolean = {
+    val start = entry.range.getStart
+    entry.definedAt.line - 1 == start.getLine && entry.definedAt.col - 1 == start.getCharacter
+  }
 }
 
 

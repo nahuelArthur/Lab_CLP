@@ -4,6 +4,7 @@ import amyc.analyzer.{NameAnalyzer, SymbolTable, TypeChecker}
 import amyc.parsing.{AmyLexer, Parser, TokenFilter}
 import amyc.parsing.Tokens.ErrorToken
 import amyc.utils.{Context, NoPosition, SourcePosition, ZipLexUtils}
+import amyc.ast.SymbolicTreeModule._
 import amyc.utils.ZipLexUtils.*
 import amyc.utils.RegexUtils.*
 import java.io.File
@@ -11,7 +12,7 @@ import scala.collection.mutable.ArrayBuffer
 
 case class AmyCompileResult(
   symbolTable: SymbolTable,
-  typedAst: Any,
+  typedAst: Program,
   errors: List[AmyError]
 )
 
@@ -23,7 +24,7 @@ object AmyCompiler {
     try {
       val tokens = lexFromString(ctx, file, source)
       if (reporter.errors.nonEmpty) {
-        return AmyCompileResult(new SymbolTable, (), reporter.errors)
+        return AmyCompileResult(new SymbolTable, Program(Nil), reporter.errors)
       }
 
       val filtered = TokenFilter.run(ctx)(tokens)
@@ -34,7 +35,7 @@ object AmyCompiler {
       AmyCompileResult(typedTable, typed, reporter.errors)
     } catch {
       case _: Exception =>
-        AmyCompileResult(new SymbolTable, (), reporter.errors)
+        AmyCompileResult(new SymbolTable, Program(Nil), reporter.errors)
     }
   }
 
