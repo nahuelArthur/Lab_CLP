@@ -4,7 +4,7 @@ This extension launches the Amy language server from the workspace root and enab
 
 ## Development
 
-1. Open `Lab_2/vscode-extension` in VS Code.
+1. Open `vscode-extension` in VS Code.
 2. Run `npm install`.
 3. Press `F5` to start an Extension Development Host.
 4. Open an `.amy` file from the repository and use hover, `F12`, or `Shift+F12`.

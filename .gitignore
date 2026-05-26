@@ -21,4 +21,18 @@ project/.bloop/
 .DS_Store
 
 # Logs
-*.logmetals.sbt
+*.log
+metals.sbt
+
+# BSP
+.bsp/
+
+# Node
+node_modules/
+
+# VSCode extension build output
+vscode-extension/out/
+vscode-extension/node_modules/
+
+# Wasm build output
+wasmout/

@@ -36,7 +36,7 @@ line breaks.
 
 ## How to run
 
-From `Lab_2/`:
+From the repo root:
 
 ```bash
 # Print the formatted version of a file to stdout
