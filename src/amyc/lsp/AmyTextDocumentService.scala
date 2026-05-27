@@ -7,6 +7,7 @@ import org.eclipse.lsp4j.DidChangeTextDocumentParams
 import java.io.File
 import java.net.URI
 import org.eclipse.lsp4j.DefinitionParams
+import org.eclipse.lsp4j.DocumentSymbolParams
 import org.eclipse.lsp4j.ReferenceParams
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.services.LanguageClient
@@ -15,8 +16,12 @@ import scala.jdk.CollectionConverters.*
 import java.util.{List => JList}
 
 //AmyCompiler, AmyError dont exist yet
-class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
+class AmyTextDocumentService(private var client: LanguageClient, index: SymbolIndex)
     extends TextDocumentService {
+
+  def setClient(newClient: LanguageClient): Unit = {
+    client = newClient
+  }
 
   override def didOpen(params: DidOpenTextDocumentParams): Unit =
     compile(params.getTextDocument.getUri, params.getTextDocument.getText)
@@ -31,6 +36,7 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
     val result = AmyCompiler.pipeline(file, source)
     // Met à jour l'index avec le nouvel AST typé
     index.rebuild(uri, result.symbolTable, result.typedAst)
+            import org.eclipse.lsp4j.DocumentSymbolParams
     // Publie les erreurs comme diagnostics LSP
     publishDiagnostics(uri, result.errors)
   }
@@ -43,7 +49,9 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
       d.setSeverity(err.severity)
       d
     }.asJava
-    client.publishDiagnostics(new PublishDiagnosticsParams(uri, diags))
+    if (client != null) {
+      client.publishDiagnostics(new PublishDiagnosticsParams(uri, diags))
+    }
   }
 
   private def toLspRange(pos: amyc.utils.Position): Range = pos match {
@@ -95,6 +103,15 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
       }
     }
 
+  override def documentSymbol(params: DocumentSymbolParams)
+      : CompletableFuture[JList[Either[SymbolInformation, DocumentSymbol]]] =
+    CompletableFuture.supplyAsync { () =>
+      index
+        .documentSymbols(params.getTextDocument.getUri)
+        .map(sym => Either.forRight(sym))
+        .asJava
+    }
+
   override def didClose(params: DidCloseTextDocumentParams): Unit = ()
 
   override def didSave(params: DidSaveTextDocumentParams): Unit = ()
@@ -104,6 +121,7 @@ class AmyTextDocumentService(client: LanguageClient, index: SymbolIndex)
     entry.definedAt.line - 1 == start.getLine && entry.definedAt.col - 1 == start.getCharacter
   }
 }
+
 
 
 

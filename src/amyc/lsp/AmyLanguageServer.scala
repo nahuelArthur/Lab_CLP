@@ -6,10 +6,14 @@ import java.util.concurrent.CompletableFuture
 class AmyLanguageServer extends LanguageServer with LanguageClientAware {
   private var client: LanguageClient = _
   private val index  = new SymbolIndex()
+  private val textDocumentService = new AmyTextDocumentService(null, index)
 
-  override def connect(client: LanguageClient): Unit = this.client = client
+  override def connect(client: LanguageClient): Unit = {
+    this.client = client
+    textDocumentService.setClient(client)
+  }
 
-  override def getTextDocumentService = new AmyTextDocumentService(client, index)
+  override def getTextDocumentService = textDocumentService
   override def getWorkspaceService    = new AmyWorkspaceService() //Doesn't exist yet 
 
   override def initialize(params: InitializeParams): CompletableFuture[InitializeResult] = {
@@ -24,4 +28,6 @@ class AmyLanguageServer extends LanguageServer with LanguageClientAware {
 
   override def shutdown() = CompletableFuture.completedFuture(null)
   override def exit()     = ()
+
+  override def setTrace(params: SetTraceParams): Unit = ()
 }

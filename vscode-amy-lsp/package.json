@@ -1,0 +1,25 @@
+{
+  "name": "amy-lsp",
+  "displayName": "Amy LSP",
+  "description": "Language Server support for Amy",
+  "version": "0.0.1",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages"],
+  "activationEvents": ["onLanguage:amy"],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "amy",
+        "aliases": ["Amy"],
+        "extensions": [".amy"]
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

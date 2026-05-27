@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+
+set -e
+
+cd "$(dirname "$0")"
+exec java -jar "/Users/adi/Desktop/Lab_lexer_CLP/target/scala-3.7.2/amyc-assembly-1.7.jar" --lsp

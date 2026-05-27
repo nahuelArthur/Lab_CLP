@@ -1,0 +1,29 @@
+object LspDemo
+  abstract class List
+  case class Nil() extends List
+  case class Cons(h: Int(32), t: List) extends List
+
+  def length(l: List): Int(32) :=
+    l match {
+      case Nil() => 0
+      case Cons(_, t) => 1 + length(t)
+    }
+  end length
+
+  def head(l: List): Int(32) :=
+    l match {
+      case Cons(h, _) => h
+      case Nil() => error("head(Nil)")
+    }
+  end head
+
+  def range(from: Int(32), to: Int(32)): List :=
+    if (to < from) then Nil()
+    else Cons(from, range(from + 1, to))
+    end if
+  end range
+
+  val xs: List = range(1, 3);
+  val n: Int(32) = length(xs);
+  n
+end LspDemo

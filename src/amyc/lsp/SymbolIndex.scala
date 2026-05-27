@@ -4,7 +4,8 @@ import amyc.analyzer.SymbolTable
 import amyc.ast.Identifier
 import amyc.ast.SymbolicTreeModule._
 import amyc.utils.{Positioned, SourcePosition}
-import org.eclipse.lsp4j.{Position, Range}
+import org.eclipse.lsp4j.{DocumentSymbol, Position, Range, SymbolKind}
+import scala.jdk.CollectionConverters.*
 
 class SymbolIndex {
 
@@ -30,11 +31,14 @@ class SymbolIndex {
 
   // ── Stockage ──────────────────────────────────────────────────────────────
   private var entries: Map[String, List[IndexEntry]] = Map.empty
+  private var docSymbols: Map[String, List[DocumentSymbol]] = Map.empty
 
   // ── API publique ──────────────────────────────────────────────────────────
 
-  def rebuild(uri: String, symTable: SymbolTable, ast: Program): Unit =
+  def rebuild(uri: String, symTable: SymbolTable, ast: Program): Unit = {
     entries = entries.updated(uri, collectProgram(ast, symTable))
+    docSymbols = docSymbols.updated(uri, collectDocumentSymbols(ast))
+  }
 
   def lookup(uri: String, pos: Position): Option[IndexEntry] =
     entries.getOrElse(uri, Nil).find(e => contains(e.range, pos))
@@ -53,6 +57,9 @@ class SymbolIndex {
       e.definedAt.col  - 1 == s.getCharacter
     }
 
+  def documentSymbols(uri: String): List[DocumentSymbol] =
+    docSymbols.getOrElse(uri, Nil)
+
   // ── Traversée de l'AST ────────────────────────────────────────────────────
 
   private def collectProgram(p: Program, st: SymbolTable): List[IndexEntry] =
@@ -60,6 +67,54 @@ class SymbolIndex {
       val globalDefs = collectGlobalDefinitions(p)
       p.modules.flatMap(collectModule(_, st, globalDefs))
     }
+
+
+  private def collectDocumentSymbols(p: Program): List[DocumentSymbol] =
+    p.modules.map { mod =>
+      val modSymbol = new DocumentSymbol()
+      modSymbol.setName(mod.name.toString)
+      modSymbol.setKind(SymbolKind.Module)
+      modSymbol.setRange(mod.toLSPRange)
+      modSymbol.setSelectionRange(mod.toLSPRange)
+      val children = mod.defs.map(documentSymbolForDef)
+      modSymbol.setChildren(children.asJava)
+      modSymbol
+    }
+
+  private def documentSymbolForDef(defn: ClassOrFunDef): DocumentSymbol = defn match {
+    case fd: FunDef =>
+      val sym = new DocumentSymbol()
+      sym.setName(fd.name.toString)
+      sym.setKind(SymbolKind.Function)
+      sym.setRange(fd.toLSPRange)
+      sym.setSelectionRange(fd.toLSPRange)
+      val params = fd.params.map { p =>
+        val ps = new DocumentSymbol()
+        ps.setName(p.name.toString)
+        ps.setKind(SymbolKind.Variable)
+        ps.setRange(p.toLSPRange)
+        ps.setSelectionRange(p.toLSPRange)
+        ps
+      }
+      sym.setChildren(params.asJava)
+      sym
+
+    case cd: CaseClassDef =>
+      val sym = new DocumentSymbol()
+      sym.setName(cd.name.toString)
+      sym.setKind(SymbolKind.Class)
+      sym.setRange(cd.toLSPRange)
+      sym.setSelectionRange(cd.toLSPRange)
+      sym
+
+    case ad: AbstractClassDef =>
+      val sym = new DocumentSymbol()
+      sym.setName(ad.name.toString)
+      sym.setKind(SymbolKind.Class)
+      sym.setRange(ad.toLSPRange)
+      sym.setSelectionRange(ad.toLSPRange)
+      sym
+  }
 
   private def collectGlobalDefinitions(p: Program): Map[Identifier, SourcePosition] =
     p.modules.flatMap { mod =>
