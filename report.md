@@ -78,7 +78,21 @@ We can notice a few things here :
 Comments are kept as they were and re positioned onto their own line at the current indent. If the user writes `def foo(): Int(32) := 1 // returns 1`, the formatter moves the comment to the line below at the function body's indent.
 
 ### LSP
-TODO 
+We provide a minimal LSP server that integrates with VS Code. It supports:
+
+- diagnostics as you type (lexer/parser/type errors),
+- hover to show the symbol type,
+- go to definition and find references,
+- document symbols for the outline view.
+
+To use it, start the compiler in LSP mode and connect the VS Code client. The client is a tiny extension that launches the server and registers the `amy` language. The launch flow is:
+
+1. Build `amyc` and make sure the binary is available. Either add it to your PATH or set the absolute path in the extension (we used `vscode-amy-lsp/extension.js` for that).
+2. In `vscode-amy-lsp`, run `npm install` once.
+3. Open that folder in VS Code and press `F5` to launch the Extension Development Host.
+4. Open any `.amy` file in the dev host; the extension starts `amyc --lsp` and the LSP features become available. The functionalities will be seen either visually either in the "Problems" sector in VSCode. 
+
+Once enabled, errors appear inline and navigation features work on any file opened in the editor.
 
 ## Implementation
 
@@ -109,7 +123,13 @@ A more in depth explanation of our implementation :
 The thing we underestimated a bit was edge cases around comments. End-of-line comments (`x + 1 // why`) and comments between tokens that should be glued (`add (/* arg */ x)`) both work, but it took a few iterations. What we finally did is that we decided that comments would always start on a fresh line at the current indent. This is probably the simplest rule that keeps the comment intact without breaking the tokens around it.
 
 ### LSP implementation
-TODO
+The LSP server is implemented with lsp4j and follows the standard LanguageServer/TextDocumentService split. We decided to implement a simple model where every file change triggers a full recompile of the file (full text sync). The server capabilities we expose are: hover, definition, references, and document symbols.
+
+On each open or change event, we run a small pipeline that reuses our existing compiler pieces: lexing, token filtering, parsing, name analysis, and type checking. Instead of using the normal reporter, we attach a dedicated reporter that collects errors and turns them into LSP diagnostics. This lets us surface the same error messages as the CLI but in editor-friendly form.
+
+For semantic features (hover/definition/references/outline), we maintain a lightweight symbol index built from the typed AST and the symbol table. Each occurrence is stored with its LSP range, resolved type, and declaration location. Hover simply looks up the entry under the cursor and formats symbol : type. Go-to-definition and references reuse the same index, and the outline view is produced by extracting modules, functions, case classes, and parameters into document symbols.
+
+We also keep the design intentionally small: the workspace service is a stub, and we do not implement incremental parsing or partial diagnostics yet. That keeps the system robust and easy to debug for the lab.
 
 ## Possible Extensions
 
