@@ -189,5 +189,12 @@ A concrete instance is multi-line `if`/`else`, where `then` and `else` would be 
 
 Other directions: a `--check` mode that returns a clear error message if the file isn't already formatted, maybe a per-project style configuration (indent width, max line length) and integration with the LSP so that formatting can be called with `textDocument/formatting` and `rangeFormatting` instead of a separate CLI invocation.
 
+For the LSP itself, some concrete extensions would be:
+
+- Workspace-wide indexing (preload all project files) to make references and definitions work without opening each file.
+- Incremental parsing and diagnostics to avoid full recompiles on every keystroke.
+- Formatting-on-save and range formatting by reusing the formatter pipeline behind `textDocument/formatting`.
+- Additional language features such as rename symbol, code actions for common fixes, and semantic tokens for syntax highlighting.
+
 ## References
 - P. Wadler. *A prettier printer.* In *The Fun of Programming*, Palgrave Macmillan, 2003.
