@@ -85,6 +85,47 @@ We provide a minimal LSP server that integrates with VS Code. It supports:
 - go to definition and find references,
 - document symbols for the outline view.
 
+Example program used to demonstrate navigation and hover features:
+
+```scala
+object LspDemo
+  abstract class List
+  case class Nil() extends List
+  case class Cons(h: Int(32), t: List) extends List
+
+  def length(l: List): Int(32) :=
+    l match {
+      case Nil() => 0
+      case Cons(_, t) => 1 + length(t)
+    }
+  end length
+
+  def head(l: List): Int(32) :=
+    l match {
+      case Cons(h, _) => h
+      case Nil() => error("head(Nil)")
+    }
+  end head
+
+  def range(from: Int(32), to: Int(32)): List :=
+    if (to < from) then Nil()
+    else Cons(from, range(from + 1, to))
+    end if
+  end range
+
+  val xs: List = range(1, 3);
+  val n: Int(32) = length(xs);
+  n
+end LspDemo
+```
+
+This example exercises the LSP features as follows:
+
+- In the problems section of VSCode we can see that there are no errors.
+- Hover on `length`, `range`, or `xs` shows the resolved type from the type checker.
+- Go-to-definition jumps from calls like `length(xs)` to the corresponding `def length`.
+- Find references lists all uses of `Cons` or `List` across the file.
+
 To use it, start the compiler in LSP mode and connect the VS Code client. The client is a tiny extension that launches the server and registers the `amy` language. The launch flow is:
 
 1. Build `amyc` and make sure the binary is available. Either add it to your PATH or set the absolute path in the extension (we used `vscode-amy-lsp/extension.js` for that).
@@ -128,6 +169,15 @@ The LSP server is implemented with lsp4j and follows the standard LanguageServer
 On each open or change event, we run a small pipeline that reuses our existing compiler pieces: lexing, token filtering, parsing, name analysis, and type checking. Instead of using the normal reporter, we attach a dedicated reporter that collects errors and turns them into LSP diagnostics. This lets us surface the same error messages as the CLI but in editor-friendly form.
 
 For semantic features (hover/definition/references/outline), we maintain a lightweight symbol index built from the typed AST and the symbol table. Each occurrence is stored with its LSP range, resolved type, and declaration location. Hover simply looks up the entry under the cursor and formats symbol : type. Go-to-definition and references reuse the same index, and the outline view is produced by extracting modules, functions, case classes, and parameters into document symbols.
+
+More precisely, the server rebuilds an in-memory index for the edited document on every change (full-text sync). The compile step produces three outputs: a typed AST, a symbol table, and a list of errors. The first two feed the index, while the errors are immediately converted into diagnostics and published to the client. This means diagnostics are consistent with the same snapshot used for navigation features.
+
+The symbol index stores two kinds of information:
+
+- occurrence entries: each identifier occurrence (variables, function calls, constructors, and type references) gets its source range, resolved type, and a pointer to the declaration position.
+- document symbols: a hierarchical outline of modules, classes, functions, and parameters for the VS Code Outline view.
+
+All navigation features are then derived from this data structure. Hover looks up the smallest occurrence range that contains the cursor and shows the associated type. Go-to-definition jumps to the declaration location stored in the occurrence entry. Find references scans indexed occurrences of the same resolved identifier across the documents that have been opened/compiled in the current session. Document symbols are returned as a tree so the Outline view can display nested items.
 
 We also keep the design intentionally small: the workspace service is a stub, and we do not implement incremental parsing or partial diagnostics yet. That keeps the system robust and easy to debug for the lab.
 

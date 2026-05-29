@@ -41,7 +41,11 @@ class SymbolIndex {
   }
 
   def lookup(uri: String, pos: Position): Option[IndexEntry] =
-    entries.getOrElse(uri, Nil).find(e => contains(e.range, pos))
+    entries
+      .getOrElse(uri, Nil)
+      .filter(e => contains(e.range, pos))
+      .sortBy(e => rangeSize(e.range))
+      .headOption
 
   def references(uri: String, sym: Identifier): List[IndexEntry] =
     entries.getOrElse(uri, Nil).filter(_.symbol eq sym)
@@ -121,6 +125,7 @@ class SymbolIndex {
       mod.defs.collect {
         case fd: FunDef       => fd.name -> sourcePositionOf(fd)
         case cd: CaseClassDef => cd.name -> sourcePositionOf(cd)
+        case ad: AbstractClassDef => ad.name -> sourcePositionOf(ad)
       }
     }.toMap
 
@@ -147,12 +152,15 @@ class SymbolIndex {
     val paramEntries = fd.params.zip(paramSig.map(_.argTypes).getOrElse(Nil)).map {
       case (p, tpe) => entryFromPositioned(p, p.name, tpe, sourcePositionOf(p))
     }
+    val paramTypeEntries = fd.params.flatMap(p => collectTypeTree(p.tt, globalDefs))
+    val retTypeEntries = collectTypeTree(fd.retType, globalDefs)
     // 3. Table de bindings locaux : nom du param → type + position de définition.
     val localBindings: Map[Identifier, BindingInfo] =
       fd.params.zip(paramSig.map(_.argTypes).getOrElse(Nil))
                .map { case (p, t) => p.name -> BindingInfo(t, sourcePositionOf(p)) }.toMap
 
-    funEntry.toList ++ paramEntries ++ collectExpr(fd.body, st, globalDefs, localBindings)
+    funEntry.toList ++ paramEntries ++ paramTypeEntries ++ retTypeEntries ++
+      collectExpr(fd.body, st, globalDefs, localBindings)
   }
 
   // ── Définitions de case class ─────────────────────────────────────────────
@@ -162,7 +170,7 @@ class SymbolIndex {
                                   globalDefs: Map[Identifier, SourcePosition]): List[IndexEntry] =
     st.getConstructor(cd.name).toList.map { sig =>
       entryFromPositioned(cd, cd.name, sig.retType, sourcePositionOf(cd))
-    }
+    } ++ cd.fields.flatMap(collectTypeTree(_, globalDefs))
 
   // ── Expressions ───────────────────────────────────────────────────────────
 
@@ -189,8 +197,9 @@ class SymbolIndex {
       val tpe = inferExprType(value, st, bindingTypes(localBindings))
       val binding = BindingInfo(tpe, sourcePositionOf(df))
       val dfEntry = entryFromPositioned(df, df.name, tpe, binding.definedAt)
+      val typeEntries = collectTypeTree(df.tt, globalDefs)
       val extended = localBindings + (df.name -> binding)
-      dfEntry :: valueEntries ++ collectExpr(body, st, globalDefs, extended)
+      dfEntry :: typeEntries ++ valueEntries ++ collectExpr(body, st, globalDefs, extended)
 
     // Appel de fonction
     case c @ Call(sym, args) =>
@@ -331,6 +340,14 @@ class SymbolIndex {
                                    definedAt: SourcePosition): IndexEntry =
     IndexEntry(node.toLSPRange, sym, tpe, definedAt)
 
+  private def collectTypeTree(tt: TypeTree,
+                              globalDefs: Map[Identifier, SourcePosition]): List[IndexEntry] =
+    tt.tpe match {
+      case ClassType(sym) =>
+        List(entryFromPositioned(tt, sym, tt.tpe, globalDefs.getOrElse(sym, sourcePositionOf(tt))))
+      case _ => Nil
+    }
+
   private def both(l: Expr, r: Expr,
                    st: SymbolTable,
                    globalDefs: Map[Identifier, SourcePosition],
@@ -346,5 +363,13 @@ class SymbolIndex {
     val e    = range.getEnd
     (line > s.getLine || (line == s.getLine && char >= s.getCharacter)) &&
     (line < e.getLine  || (line == e.getLine  && char <  e.getCharacter))
+  }
+
+  private def rangeSize(range: Range): Int = {
+    val start = range.getStart
+    val end = range.getEnd
+    val lineDelta = end.getLine - start.getLine
+    val charDelta = end.getCharacter - start.getCharacter
+    lineDelta * 100000 + charDelta
   }
 }

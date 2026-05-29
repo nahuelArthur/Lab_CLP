@@ -1,0 +1,8 @@
+object Demo
+
+  def add(a: Int(32), b: Int(32)): Int(32) := a
+  end add
+
+  def use(): Int(32) := add(1, 2)
+  end use
+end Demo
