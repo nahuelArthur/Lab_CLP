@@ -139,11 +139,23 @@ Once enabled, errors appear inline and navigation features work on any file open
 
 ### Background
 
+#### Formater
+
 After reading a bit of documentation we understood that code formatters often split into two camps. *AST-based* formatters like `gofmt` or `prettier`, they would parse the source, throw it away, and re-print the AST from zero. They give you uniform output but lose comments and any structural choices the could have user made (where to break lines, how to align cases). Then we have *Token-stream* formatters that appear pipeline stage before the parser: they directly consume the lexer's output as input, whitespace and comments and all, and rewrite spacing and indentation while leaving the high-level structure of the file alone.
 
 We decided to go with the token-stream approach for three main reasons. The Amy parser deliberately drops `SpaceToken` and `CommentToken`, so an AST-based formatter would lose every comment in the file unless we made them go through the AST, which is complicated to handle and can lead to many errors. Also we thought that most of the people would want to format while they're mid-edit, and a token-stream formatter still works on syntactically incorrect files, because the lexer succeeds even when the parser would fail. Finally, the rules we wanted to enforce (spacing, indentation, blank lines between top-level defs) are *local*, what we mean by this is that each one depends on a small window around the current token, so a linear pass over the token vector is a natural fit.
 
+#### LSP
+
+The LSP server is implemented with lsp4j and follows the standard LanguageServer/TextDocumentService split. We decided to implement a simple model where every file change triggers a full recompile of the file (full text sync). The server capabilities we expose are: hover, definition, references, and document symbols.
+
+On each open or change event, we run a small pipeline that reuses our existing compiler pieces: lexing, token filtering, parsing, name analysis, and type checking. Instead of using the normal reporter, we attach a dedicated reporter that collects errors and turns them into LSP diagnostics. This lets us surface the same error messages as the CLI but in editor-friendly form.
+
+For semantic features (hover/definition/references/outline), we maintain a lightweight symbol index built from the typed AST and the symbol table. Each occurrence is stored with its LSP range, resolved type, and declaration location. Hover simply looks up the entry under the cursor and formats symbol : type. Go-to-definition and references reuse the same index, and the outline view is produced by extracting modules, functions, case classes, and parameters into document symbols.
+
 ### Implementation details
+
+#### Formater implementation
 
 The formatter is implemented in `src/amyc/parsing/Formatter.scala` and is wired into `Main.scala` as `AmyLexer.andThen(Formatter)`. The non-formatter path uses `AmyLexer.andThen(TokenFilter).andThen(Parser).andThen(...)`, where `TokenFilter` (that we also added) drops `SpaceToken` and `CommentToken` before the parser gets them. We thought that splitting it this way was the best way to leave the existing parser alone without having to make sure that it skips new token kinds like `SpaceToken` and `CommentToken`. The lexer changed a bit (emit comments and whitespace), but the parser's input didn't.
 
@@ -163,14 +175,9 @@ A more in depth explanation of our implementation :
 
 The thing we underestimated a bit was edge cases around comments. End-of-line comments (`x + 1 // why`) and comments between tokens that should be glued (`add (/* arg */ x)`) both work, but it took a few iterations. What we finally did is that we decided that comments would always start on a fresh line at the current indent. This is probably the simplest rule that keeps the comment intact without breaking the tokens around it.
 
-### LSP implementation
-The LSP server is implemented with lsp4j and follows the standard LanguageServer/TextDocumentService split. We decided to implement a simple model where every file change triggers a full recompile of the file (full text sync). The server capabilities we expose are: hover, definition, references, and document symbols.
+#### LSP implementation
 
-On each open or change event, we run a small pipeline that reuses our existing compiler pieces: lexing, token filtering, parsing, name analysis, and type checking. Instead of using the normal reporter, we attach a dedicated reporter that collects errors and turns them into LSP diagnostics. This lets us surface the same error messages as the CLI but in editor-friendly form.
-
-For semantic features (hover/definition/references/outline), we maintain a lightweight symbol index built from the typed AST and the symbol table. Each occurrence is stored with its LSP range, resolved type, and declaration location. Hover simply looks up the entry under the cursor and formats symbol : type. Go-to-definition and references reuse the same index, and the outline view is produced by extracting modules, functions, case classes, and parameters into document symbols.
-
-More precisely, the server rebuilds an in-memory index for the edited document on every change (full-text sync). The compile step produces three outputs: a typed AST, a symbol table, and a list of errors. The first two feed the index, while the errors are immediately converted into diagnostics and published to the client. This means diagnostics are consistent with the same snapshot used for navigation features.
+Concerning the LSP implementation, the server rebuilds an in-memory index for the edited document on every change (full-text sync). The compile step produces three outputs: a typed AST, a symbol table, and a list of errors. The first two feed the index, while the errors are immediately converted into diagnostics and published to the client. This means diagnostics are consistent with the same snapshot used for navigation features.
 
 The symbol index stores two kinds of information:
 
