@@ -75,3 +75,69 @@ codegen, execution) were modified or are expected to fail because of the
 formatter. The formatter is a separate pipeline branch selected by
 `--format` / `--format-in-place`; the default compilation pipeline still
 goes through `TokenFilter` and produces the same token stream as before.
+
+# Amy Language Server (LSP)
+
+A minimal Language Server Protocol implementation for Amy, with a VS Code
+client. The server runs as `amyc --lsp` over stdio and provides diagnostics
+and basic code intelligence (hover, go to definition, find references,
+document symbols).
+
+## Files added / modified
+
+### Added
+- `src/amyc/lsp/AmyLanguageServer.scala` — LSP server entry point and
+  capability wiring.
+- `src/amyc/lsp/AmyTextDocumentService.scala` — handles open/change events,
+  publishes diagnostics, and answers hover/definition/references/symbols.
+- `src/amyc/lsp/AmyWorkspaceService.scala` — workspace service stub.
+- `src/amyc/lsp/AmyCompiler.scala` — recompiles a file on change and returns
+  typed AST + symbol table + diagnostics.
+- `src/amyc/lsp/LspReporter.scala` / `src/amyc/lsp/AmyError.scala` —
+  diagnostic conversion to LSP types.
+- `src/amyc/lsp/SymbolIndex.scala` — symbol occurrence index used for hover,
+  definition, references, and outline.
+- `vscode-amy-lsp/` — VS Code client extension that launches `amyc --lsp`.
+- `LspDemo.amy` — sample program used for hover/navigation demos.
+
+### Modified
+- `src/amyc/Main.scala` — added `--lsp` flag and server startup.
+- `src/amyc/utils/Context.scala` — added the `lsp` flag.
+- `src/amyc/utils/Position.scala` — LSP range helpers.
+- `build.sbt` — added lsp4j dependencies.
+
+## How to run
+
+From the repo root:
+
+```bash
+# 1) Build amyc (creates the launcher used by the extension)
+sbt assembly
+
+# 2) Install the VS Code client
+cd vscode-amy-lsp
+npm install
+
+# 3) Launch the extension
+# Open vscode-amy-lsp in VS Code, then press F5.
+```
+
+In the Extension Development Host, open any `.amy` file. The extension starts
+`amyc --lsp` and the LSP features become available (Problems, hover, go-to-
+definition, references, and outline).
+
+## How to test
+
+There are no automated tests for the LSP. Manual checks:
+
+```bash
+# Start the dev host as described above, then open the demo file:
+open LspDemo.amy
+```
+
+Verify:
+- Diagnostics appear for syntax/type errors as you edit.
+- Hover on symbols like `length` or `range` shows their type.
+- Go-to-definition jumps from a use to the corresponding `def`.
+- Find references lists all occurrences of `Cons` / `List`.
+- Outline view shows modules, classes, and functions.
